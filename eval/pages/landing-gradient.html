@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>landing</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Georgia,"Times New Roman",serif;color:#1a1a2e;background:#fff}
+.hero{background:linear-gradient(135deg,#5f3dc4 0%,#ae3ec9 45%,#f76707 100%);color:#fff;padding:0 60px 54px;height:470px}
+nav{display:flex;align-items:center;height:72px;gap:30px;font-family:-apple-system,Arial,sans-serif;font-size:15px}nav b{font-size:22px;font-family:Georgia,serif;margin-right:auto}
+.login{border:1.5px solid rgba(255,255,255,.7);border-radius:999px;padding:6px 18px}
+h1{font-size:54px;line-height:1.1;margin:50px 0 14px;max-width:760px}.lead{font-size:20px;max-width:620px;opacity:.92;margin-bottom:28px}
+.cta{display:flex;gap:14px;font-family:-apple-system,Arial,sans-serif}.pill{display:inline-flex;align-items:center;height:50px;padding:0 28px;border-radius:25px;font-weight:700}
+.w{background:#fff;color:#5f3dc4}.gh{border:2px solid #fff;color:#fff;background:rgba(255,255,255,.12)}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:34px 60px;font-family:-apple-system,Arial,sans-serif}
+.plan{border:1px solid #e3e0ee;border-radius:16px;padding:24px;position:relative}.plan.hot{border:2px solid #7048e8;box-shadow:0 10px 30px rgba(112,72,232,.18)}
+.tag{position:absolute;top:-13px;left:24px;background:#7048e8;color:#fff;font-size:12px;font-weight:700;padding:3px 12px;border-radius:999px}
+.plan h3{margin:0;font-size:18px}.price{font-size:34px;font-weight:800;margin:6px 0}.price small{font-size:14px;color:#777;font-weight:400}.plan p{margin:0 0 16px;color:#555;font-size:14px}
+.choose{display:flex;justify-content:center;align-items:center;height:42px;border-radius:10px;font-weight:700;border:1.5px solid #7048e8;color:#7048e8}.plan.hot .choose{background:linear-gradient(90deg,#7048e8,#ae3ec9);color:#fff;border:none}
+</style>
+<div class="hero"><nav><b>Tidewater</b><span>Product</span><span data-t="nav-pricing">Pricing</span><span>Docs</span><span class="login" data-t="btn-login">Log in</span></nav>
+<h1>Ship calmer releases, every week.</h1><div class="lead">Feature flags, staged rollouts and instant rollbacks for teams that would rather sleep at night.</div>
+<div class="cta"><span class="pill w" data-t="btn-start">Get started free</span><span class="pill gh" data-t="btn-demo">Watch the demo</span></div></div>
+<div class="plans">
+<div class="plan" data-t="plan-starter"><h3>Starter</h3><div class="price">$0<small> / month</small></div><p>Up to 3 teammates and 10 flags.</p><div class="choose" data-t="choose-starter">Choose Starter</div></div>
+<div class="plan hot" data-t="plan-team"><span class="tag" data-t="tag-popular">Most popular</span><h3>Team</h3><div class="price" data-t="price-team">$29<small> / month</small></div><p>Unlimited flags, staged rollouts, audit log.</p><div class="choose" data-t="choose-team">Choose Team</div></div>
+<div class="plan" data-t="plan-scale"><h3>Scale</h3><div class="price">$99<small> / month</small></div><p>SSO, approvals and a 99.99% uptime SLA.</p><div class="choose" data-t="choose-scale">Choose Scale</div></div></div>

@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>checkout</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif;color:#2b2b2b;background:#fff8f3}
+header{height:60px;background:#fff;display:flex;align-items:center;padding:0 40px;border-bottom:1px solid #f0e2d8;gap:28px}header b{font-size:20px;color:#e8590c}header span{color:#777}
+.steps{margin-left:auto;display:flex;gap:18px;font-size:13px}.steps i{font-style:normal;color:#aaa}.steps i.on{color:#e8590c;font-weight:700}
+.wrap{display:grid;grid-template-columns:1fr 380px;gap:28px;padding:28px 40px}.box{background:#fff;border-radius:14px;padding:22px 24px;box-shadow:0 2px 10px rgba(180,120,80,.12);margin-bottom:18px}
+h2{font-size:17px;margin:0 0 14px}label{font-size:13px;color:#666;display:block;margin-bottom:4px}.r{display:flex;gap:16px;margin-bottom:12px}.r>div{flex:1}
+input[type=text]{width:100%;height:42px;border:1.5px solid #e6d5c8;border-radius:10px;padding:0 12px;font:inherit}
+.pay{display:flex;align-items:center;gap:10px;border:1.5px solid #e6d5c8;border-radius:10px;padding:11px 14px;margin-bottom:10px}.pay.on{border-color:#e8590c;background:#fff4ec}
+.dot{width:18px;height:18px;border-radius:50%;border:2px solid #c9b8ab}.pay.on .dot{border:5px solid #e8590c}
+.line{display:flex;justify-content:space-between;padding:6px 0}.tot{font-size:19px;font-weight:700;border-top:1px dashed #e0cfc2;margin-top:8px;padding-top:12px}
+.cp{display:flex;gap:8px;margin:12px 0}.cp input{flex:1}.apply{height:42px;padding:0 16px;border-radius:10px;border:1.5px solid #e8590c;color:#e8590c;font-weight:600;display:inline-flex;align-items:center}
+.cta{display:flex;align-items:center;justify-content:center;height:52px;border-radius:26px;background:linear-gradient(90deg,#ff922b,#e8590c 60%,#d6336c);color:#fff;font-size:17px;font-weight:700;margin-top:14px;box-shadow:0 6px 14px rgba(232,89,12,.35)}
+.note{font-size:12px;color:#999;text-align:center;margin-top:10px}
+</style>
+<header><b>Chợ Nhà</b><span>Giỏ hàng</span><span>Đơn hàng của tôi</span><div class="steps"><i>1. Giỏ hàng</i><i class="on" data-t="step-now">2. Thanh toán</i><i>3. Hoàn tất</i></div></header>
+<div class="wrap"><div><div class="box"><h2>Thông tin giao hàng</h2>
+<div class="r"><div><label>Họ và tên</label><input data-t="in-name" type="text" value="Nguyễn Thị Hương"></div><div><label>Số điện thoại</label><input data-t="in-phone" type="text" value="0912 345 678"></div></div>
+<div class="r"><div><label>Địa chỉ nhận hàng</label><input data-t="in-addr" type="text" value="25 Lý Thường Kiệt, Quận Hoàn Kiếm, Hà Nội"></div></div>
+<div class="r"><div><label>Ghi chú cho người giao hàng</label><input data-t="in-note" type="text" placeholder="Ví dụ: gọi trước khi giao"></div></div></div>
+<div class="box"><h2>Phương thức thanh toán</h2>
+<div class="pay on" data-t="pay-cod"><div class="dot"></div><div>Thanh toán khi nhận hàng</div></div>
+<div class="pay" data-t="pay-bank"><div class="dot"></div><div>Chuyển khoản ngân hàng</div></div>
+<div class="pay" data-t="pay-wallet"><div class="dot"></div><div>Ví điện tử MoMo</div></div></div></div>
+<div><div class="box"><h2>Tóm tắt đơn hàng</h2>
+<div class="line"><span>Cà phê rang xay 500g × 2</span><span>360.000₫</span></div><div class="line"><span>Phin nhôm cao cấp × 1</span><span>85.000₫</span></div>
+<div class="cp"><input data-t="in-coupon" type="text" placeholder="Mã giảm giá"><span class="apply" data-t="btn-apply">Áp dụng</span></div>
+<div class="line"><span>Tạm tính</span><span>445.000₫</span></div><div class="line"><span>Phí vận chuyển</span><span data-t="ship-fee">30.000₫</span></div>
+<div class="line tot" data-t="row-total"><span>Tổng cộng</span><span data-t="total">475.000₫</span></div>
+<div class="cta" data-t="btn-order">Đặt hàng</div><div class="note">Bằng việc đặt hàng, bạn đồng ý với điều khoản sử dụng.</div></div></div></div>

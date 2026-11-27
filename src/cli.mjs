@@ -282,6 +282,11 @@ function commandDoctor(argv) {
 
 export async function main(argv) {
   const [command, ...rest] = argv;
+  // `shotmark locate shot.png | head -3` closes the pipe early; that is not an error.
+  process.stdout.on('error', (error) => {
+    if (error.code === 'EPIPE') process.exit(0);
+    throw error;
+  });
   try {
     switch (command) {
       case 'annotate':

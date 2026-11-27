@@ -163,13 +163,13 @@ test('crop around annotations trims the canvas and reports the region', async ()
 
 test('step badges number a target corner', async () => {
   const { report } = await run([
-    { type: 'rect', id: 'a', target: [300, 200, 100, 60] },
+    { type: 'rect', id: 'a', target: [300, 300, 100, 60] },
     { type: 'step', n: 1, target: { ref: 'a' }, size: 30 },
   ]);
   const [x, y, w, h] = report.annotations[1].box;
   assert.equal(w, 30);
   assert.equal(h, 30);
-  assert.ok(Math.abs(x + w / 2 - 300) <= 4 && Math.abs(y + h / 2 - 200) <= 4, 'centred on the top-left corner');
+  assert.ok(Math.abs(x + w / 2 - 300) <= 4 && Math.abs(y + h / 2 - 300) <= 4, 'centred on the top-left corner');
 });
 
 test('marks outside the image produce a warning, not a failure', async () => {
@@ -279,4 +279,155 @@ test('"fit": "control" on bare page text warns and keeps the text box', async ()
   assert.deepEqual(report.annotations[0].box, [300, 452, 100, 10]);
   assert.match(report.warnings[0], /found no button, field or pill/);
   await assert.rejects(runControls([{ type: 'rect', target: { text: 'Go', fit: 'button' } }]), /fit: expected one of "control"/);
+});
+
+// A white card with a pale border on a grey page, holding a button with a gradient face.
+const page = makeImage({
+  draw(ctx) {
+    ctx.fillStyle = '#eef0f4';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(200, 150, 400, 300);
+    ctx.strokeStyle = '#d9dce3';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(200.5, 150.5, 399, 299);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(230, 182, 90, 12); // card title
+    const face = ctx.createLinearGradient(300, 0, 500, 0);
+    face.addColorStop(0, '#6d5df6');
+    face.addColorStop(1, '#c04bd8');
+    ctx.fillStyle = face;
+    ctx.fillRect(300, 360, 200, 48);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(360, 378, 80, 12); // button label
+  },
+});
+const one = (text, x, y, w, h) => ({ text, conf: 1, box: [x, y, w, h], tokens: [{ t: text, space: false, box: [x, y, w, h] }] });
+const pageOcr = { engine: 'fake', width: WIDTH, height: HEIGHT, lines: [one('Plan', 228, 178, 94, 20), one('Choose', 357, 373, 86, 22)] };
+const runPage = (spec, ocr = pageOcr) => annotate({ input: page, spec, ocr });
+const within = (actual, expected, slack) => actual.every((value, i) => Math.abs(value - expected[i]) <= slack);
+
+test('"fit": "container" frames the card the text sits in', async () => {
+  const { report } = await runPage([{ type: 'rect', target: { text: 'Plan', fit: 'container' }, padding: 0 }]);
+  assert.ok(within(report.annotations[0].box, [200, 150, 400, 300], 2), `card bounds, got ${report.annotations[0].box}`);
+  assert.equal(report.warnings.length, 0);
+});
+
+test('"fit": "control" follows a gradient face to its edges', async () => {
+  const { report } = await runPage([{ type: 'rect', target: { text: 'Choose', fit: 'control' }, padding: 0 }]);
+  assert.ok(within(report.annotations[0].box, [300, 360, 200, 48], 2), `button bounds, got ${report.annotations[0].box}`);
+  assert.equal(report.warnings.length, 0);
+});
+
+test('a step badge without an anchor goes where it hides no text', async () => {
+  // Words sit on the default corner and to the left of the frame; above it is free.
+  const ocr = { ...pageOcr, lines: [...pageOcr.lines, one('Total', 262, 340, 46, 24), one('Now', 250, 372, 40, 24)] };
+  const { report } = await runPage(
+    [
+      { type: 'rect', id: 'b', target: [300, 360, 200, 48] },
+      { type: 'step', n: 1, target: { ref: 'b' } },
+      { type: 'step', n: 2, target: { ref: 'b' }, anchor: 'top-left' },
+    ],
+    ocr,
+  );
+  const [, auto, pinned] = report.annotations.map((entry) => toBox(entry.box));
+  for (const line of ocr.lines) assert.equal(intersectionArea(auto, toBox(line.box)), 0, `badge covers "${line.text}"`);
+  assert.ok(Math.abs(pinned.x + pinned.w / 2 - 300) <= 4 && Math.abs(pinned.y + pinned.h / 2 - 360) <= 4, 'an explicit anchor is still obeyed');
+});
+
+test('a callout label stays off the words of the page', async () => {
+  // The preferred spot (right of the target) holds text that the pixels alone do not show.
+  const ocr = { ...pageOcr, lines: [...pageOcr.lines, one('Invisible to the edge detector', 520, 80, 260, 60)] };
+  const { report } = await runPage([{ type: 'callout', target: [300, 90, 200, 40], text: 'Here' }], ocr);
+  const label = toBox(report.annotations[0].label);
+  assert.equal(intersectionArea(label, { x: 520, y: 80, w: 260, h: 60 }), 0, `label at ${report.annotations[0].label}`);
+  assert.equal(report.warnings.length, 0);
+});
+
+test('sizes follow the size of the text, not just the width of the image', async () => {
+  // A phone screenshot: narrow, but its text is three times the usual size.
+  const phone = makeImage({ width: 600, height: 900 });
+  const lines = [0, 1, 2, 3, 4, 5].map((i) => one('Label text', 40, 100 + i * 90, 300, 51));
+  const spec = [{ type: 'step', n: 1, at: [300, 800] }];
+  const small = await annotate({ input: phone, spec, ocr: { engine: 'fake', width: 600, height: 900, lines: [] } });
+  const large = await annotate({ input: phone, spec, ocr: { engine: 'fake', width: 600, height: 900, lines } });
+  assert.ok(large.report.annotations[0].box[2] >= small.report.annotations[0].box[2] * 1.3, 'the badge grows with the text');
+});
+
+test('an arrow too short to read is reported', async () => {
+  const { report } = await run([{ type: 'arrow', from: [300, 300], to: [310, 300] }]);
+  assert.match(report.warnings.join('\n'), /too close for a readable arrow/);
+});
+
+test('a computed crop does not slice through a line of text', async () => {
+  const spec = { crop: { around: 'annotations', padding: 20 }, annotations: [{ type: 'rect', target: [300, 300, 100, 60], strokeWidth: 2 }] };
+  const plain = await annotate({ input, spec, ocr: fakeOcr });
+  const edge = plain.report.crop[1];
+  // A row of glyph-sized bars stands in for a text line lying right across that edge.
+  const withText = makeImage({
+    draw(ctx) {
+      ctx.fillStyle = '#111111';
+      for (let x = 200; x < 520; x += 11) ctx.fillRect(x, edge - 6, 6, 12);
+    },
+  });
+  const { report } = await annotate({ input: withText, spec, ocr: fakeOcr });
+  const [, y, , h] = report.crop;
+  assert.ok(y < edge - 6 || y >= edge + 6, `top edge at ${y} cuts the line at ${edge - 6}-${edge + 6}`);
+  assert.ok(y + h >= 362, 'the mark is still inside');
+});
+
+test('a badge keeps clear of marks that come later in the spec', async () => {
+  // The second frame sits on the first one's top-left corner, where the badge would go by default.
+  const { report } = await run([
+    { type: 'rect', id: 'a', target: [300, 300, 100, 60] },
+    { type: 'step', n: 1, target: { ref: 'a' } },
+    { type: 'rect', target: [262, 262, 34, 34] },
+  ]);
+  const [, badge, other] = report.annotations.map((entry) => toBox(entry.box));
+  assert.equal(intersectionArea(badge, other), 0, `badge at ${report.annotations[1].box}`);
+});
+
+test('a badge on an ellipse sits on its outline, not on the corner of its box', async () => {
+  const { report } = await run([
+    { type: 'ellipse', id: 'e', target: [300, 300, 200, 80] },
+    { type: 'step', n: 1, target: { ref: 'e' }, size: 24 },
+  ]);
+  const [x, y, w, h] = report.annotations[1].box;
+  const [ex, ey, ew, eh] = report.annotations[0].box;
+  const dx = (x + w / 2 - (ex + ew / 2)) / (ew / 2);
+  const dy = (y + h / 2 - (ey + eh / 2)) / (eh / 2);
+  const radial = Math.hypot(dx, dy);
+  assert.ok(radial > 0.8 && radial < 1.25, `badge centre is ${radial.toFixed(2)} radii from the middle`);
+});
+
+test('an arrow with no "curve" bends round words instead of striking them out', async () => {
+  const spec = [{ type: 'arrow', from: [100, 320], to: [700, 320] }];
+  const clear = await run(spec);
+  assert.ok(isReddish(pixel(clear.canvas, 400, 320)), 'nothing in the way: straight');
+  const word = { text: 'Total', conf: 1, box: [360, 308, 80, 24], tokens: [{ t: 'Total', space: false, box: [360, 308, 80, 24] }] };
+  const bent = await annotate({ input, spec, ocr: { ...fakeOcr, lines: [...fakeOcr.lines, word] } });
+  assert.ok(!isReddish(pixel(bent.canvas, 400, 320)), 'the arrow goes round the word');
+  const fixed = await annotate({ input, spec: [{ ...spec[0], curve: 0 }], ocr: { ...fakeOcr, lines: [...fakeOcr.lines, word] } });
+  assert.ok(isReddish(pixel(fixed.canvas, 400, 320)), 'an explicit curve is obeyed');
+});
+
+test('a frame round a phrase inside a line stops short of the words beside it', async () => {
+  const row = makeImage({
+    draw(ctx) {
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(273, 452, 22, 10);
+      ctx.fillRect(300, 452, 100, 10);
+      ctx.fillRect(405, 452, 30, 10);
+    },
+  });
+  const tokens = [
+    { t: 'x', space: false, box: [272, 447, 24, 20] },
+    { t: 'Plain', space: true, box: [298, 447, 104, 20] },
+    { t: 'b', space: true, box: [404, 447, 32, 20] },
+  ];
+  const ocr = { engine: 'fake', width: WIDTH, height: HEIGHT, lines: [{ text: 'x Plain b', conf: 1, box: [272, 447, 164, 20], tokens }] };
+  const { report } = await annotate({ input: row, spec: [{ type: 'rect', target: 'Plain' }], ocr });
+  const [x, y, w, h] = report.annotations[0].box;
+  assert.ok(x >= 297 && x + w <= 403, `frame ${[x, y, w, h]} leans on its neighbours`);
+  assert.ok(452 - y >= 3 && y + h - 462 >= 3, 'the room above and below is unchanged');
 });

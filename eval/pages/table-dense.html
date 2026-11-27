@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>orders</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.35 Verdana,Geneva,sans-serif;color:#222;background:#fff}
+.hd{background:#263238;color:#fff;height:44px;display:flex;align-items:center;padding:0 18px;gap:22px;font-size:13px}.hd b{font-size:15px}.hd span{opacity:.8}
+.tools{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid #ddd}
+.chip{border:1px solid #b0bec5;border-radius:3px;padding:4px 9px;background:#eceff1;font-size:12px}.chip b{margin-left:6px;color:#888}
+.btn{border:1px solid #90a4ae;border-radius:3px;padding:5px 12px;background:#fafafa;font-size:12px}.go{background:#00796b;border-color:#00695c;color:#fff}
+.sp{flex:1}table{border-collapse:collapse;width:100%}th{background:#f1f3f4;text-align:left;font-size:11px;text-transform:uppercase;color:#555;padding:8px 10px;border-bottom:2px solid #cfd8dc}
+td{padding:7px 10px;border-bottom:1px solid #e6e9eb;white-space:nowrap}tr:nth-child(even) td{background:#fafbfb}
+.s{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;font-weight:bold}.paid{background:#c8e6c9;color:#1b5e20}.pend{background:#fff3c4;color:#8d6e00}.fail{background:#ffcdd2;color:#b71c1c}
+a{color:#0b61a4;text-decoration:underline;margin-right:10px}.pg{display:flex;align-items:center;gap:6px;padding:12px 18px;font-size:12px}.pg span.n{border:1px solid #ccc;padding:3px 9px;border-radius:3px}.pg span.cur{background:#263238;color:#fff;border-color:#263238}
+input[type=checkbox]{margin:0}
+</style>
+<div class="hd"><b>Backoffice</b><span>Orders</span><span>Products</span><span>Customers</span><span>Reports</span></div>
+<div class="tools"><span class="chip" data-t="chip-status">Status: Any<b>×</b></span><span class="chip" data-t="chip-date">Date: This week<b>×</b></span><span class="btn" data-t="btn-filter">Add filter</span><div class="sp"></div><span data-t="sel-count" style="color:#666">2 selected</span><span class="btn" data-t="btn-bulk">Bulk actions ▾</span><span class="btn go" data-t="btn-export">Export</span></div>
+<table><tr><th style="width:30px"></th><th>Order</th><th>Customer</th><th>Email</th><th>Placed</th><th>Status</th><th style="text-align:right">Total</th><th>Actions</th></tr>
+<script>
+const rows=[["#10482","Ana Reyes","ana.reyes@mail.example","Mon 09:14","paid","$129.00"],["#10481","Tomás Lindqvist","t.lindqvist@mail.example","Mon 08:52","pend","$48.50"],["#10480","Priya Nair","priya.n@mail.example","Sun 22:31","paid","$310.20"],["#10479","Jonas Weber","jweber@mail.example","Sun 19:07","fail","$75.00"],["#10478","Lucía Ortega","lucia.o@mail.example","Sun 17:44","paid","$22.90"],["#10477","Kenji Mori","kenji.mori@mail.example","Sun 12:03","paid","$640.00"],["#10476","Fatima Zahra","fzahra@mail.example","Sat 21:15","pend","$89.99"],["#10475","Oliver Stone","o.stone@mail.example","Sat 18:40","paid","$15.00"],["#10474","Mei Ling","mei.ling@mail.example","Sat 14:22","fail","$210.75"],["#10473","Noah Petit","noah.p@mail.example","Sat 10:09","paid","$54.10"],["#10472","Sara Bianchi","s.bianchi@mail.example","Fri 23:58","paid","$99.00"],["#10471","Ivan Petrov","ivan.p@mail.example","Fri 20:30","pend","$430.00"],["#10470","Grace Kim","grace.kim@mail.example","Fri 16:12","paid","$61.45"],["#10469","Liam O'Brien","liam.ob@mail.example","Fri 11:47","paid","$18.20"]];
+const L={paid:"Paid",pend:"Pending",fail:"Failed"};
+document.write(rows.map((r,i)=>`<tr data-t="row-${i+1}"><td><input type="checkbox" ${i==1||i==3?"checked":""}></td><td data-t="id-${i+1}">${r[0]}</td><td>${r[1]}</td><td data-t="email-${i+1}">${r[2]}</td><td>${r[3]}</td><td><span class="s ${r[4]}" data-t="st-${i+1}">${L[r[4]]}</span></td><td style="text-align:right" data-t="total-${i+1}">${r[5]}</td><td><a data-t="view-${i+1}">View</a><a data-t="refund-${i+1}">Refund</a></td></tr>`).join(""));
+</script></table>
+<div class="pg"><span>Showing 1-14 of 312</span><div class="sp" style="flex:1"></div><span class="n">‹ Prev</span><span class="n cur">1</span><span class="n" data-t="pg-2">2</span><span class="n">3</span><span class="n">…</span><span class="n">23</span><span class="n" data-t="pg-next">Next ›</span></div>

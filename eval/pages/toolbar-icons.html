@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>icons</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.4 -apple-system,Arial,sans-serif;background:#e9ecef;color:#333}
+.tb{height:48px;background:#fff;border-bottom:1px solid #ced4da;display:flex;align-items:center;padding:0 12px;gap:4px}
+.ic{width:34px;height:34px;border-radius:6px;display:grid;place-items:center}.ic.on{background:#dbe4ff}.ic svg{width:18px;height:18px;stroke:#495057;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sep{width:1px;height:22px;background:#dee2e6;margin:0 6px}.sp{flex:1}.share{background:#1971c2;color:#fff;border-radius:6px;padding:7px 14px;font-weight:600}
+.body{display:grid;grid-template-columns:150px 1fr 230px;height:752px}.th{background:#f8f9fa;border-right:1px solid #ced4da;padding:12px}
+.tn{height:76px;border:1px solid #ced4da;background:#fff;border-radius:4px;margin-bottom:10px}.tn.on{border:2px solid #1971c2}
+.cv{padding:28px;display:grid;place-items:center}.pg{width:620px;height:440px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.15);position:relative}
+.insp{background:#fff;border-left:1px solid #ced4da;padding:14px}.insp h4{margin:0 0 10px;font-size:12px;color:#868e96;text-transform:uppercase}
+.sw{display:flex;gap:8px;margin-bottom:16px}.sw i{width:26px;height:26px;border-radius:50%;display:block}.sl{height:6px;border-radius:3px;background:#dee2e6;position:relative;margin:14px 0 22px}.sl b{position:absolute;left:62%;top:-6px;width:18px;height:18px;border-radius:50%;background:#1971c2}
+</style>
+<div class="tb">
+<div class="ic" data-t="ic-undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></div>
+<div class="ic" data-t="ic-redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></div><div class="sep"></div>
+<div class="ic on" data-t="ic-select"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg></div>
+<div class="ic" data-t="ic-rect"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/></svg></div>
+<div class="ic" data-t="ic-circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></div>
+<div class="ic" data-t="ic-pen"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/></svg></div>
+<div class="ic" data-t="ic-image"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg></div><div class="sep"></div>
+<div class="ic" data-t="ic-trash"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></div>
+<div class="sp"></div><div class="ic" data-t="ic-comment"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></div><div class="share" data-t="btn-share">Share</div></div>
+<div class="body"><div class="th"><div class="tn on" data-t="thumb-1"></div><div class="tn" data-t="thumb-2"></div><div class="tn"></div><div class="tn"></div></div>
+<div class="cv"><div class="pg"><svg width="620" height="440"><rect data-t="shape-a" x="70" y="80" width="190" height="120" rx="10" fill="#ffd43b"/><circle data-t="shape-b" cx="430" cy="150" r="70" fill="#63e6be"/><polygon data-t="shape-c" points="310,400 220,260 400,260" fill="#ff8787"/></svg></div></div>
+<div class="insp"><h4>Fill</h4><div class="sw"><i style="background:#ffd43b" data-t="sw-yellow"></i><i style="background:#63e6be"></i><i style="background:#ff8787" data-t="sw-red"></i><i style="background:#74c0fc"></i><i style="background:#343a40"></i></div>
+<h4>Opacity</h4><div class="sl" data-t="slider"><b data-t="knob"></b></div><h4>Corner radius</h4><div class="sl"><b style="left:20%"></b></div></div></div>

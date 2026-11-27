@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>editor</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:12px/1.5 Menlo,Monaco,monospace;color:#c9d1d9;background:#0d1117;height:100vh;display:grid;grid-template-columns:220px 1fr;grid-template-rows:34px 1fr 190px 22px}
+.tree{grid-row:1/4;background:#010409;border-right:1px solid #21262d;padding:10px 0;font-family:-apple-system,Arial,sans-serif;font-size:12.5px}.tree div{padding:3px 14px;color:#8b949e}.tree .on{background:#1f2937;color:#fff}.tree h5{margin:0 14px 6px;font-size:11px;color:#6e7681;letter-spacing:.06em}
+.tabs{display:flex;background:#010409;border-bottom:1px solid #21262d;font-family:-apple-system,Arial,sans-serif}.tab{padding:0 16px;display:flex;align-items:center;color:#8b949e;border-right:1px solid #21262d}.tab.on{background:#0d1117;color:#fff;border-top:2px solid #f78166}
+.run{margin-left:auto;margin-right:10px;align-self:center;background:#238636;color:#fff;border-radius:5px;padding:3px 12px;font-weight:600;font-size:12px}
+.code{padding:10px 0;overflow:hidden}.ln{display:flex}.ln i{width:46px;text-align:right;padding-right:14px;color:#484f58;font-style:normal}.k{color:#ff7b72}.s{color:#a5d6ff}.f{color:#d2a8ff}.c{color:#8b949e}.err{background:rgba(248,81,73,.15)}
+.term{border-top:1px solid #21262d;padding:8px 14px;background:#010409}.term h6{margin:0 0 6px;font:600 11px -apple-system,Arial,sans-serif;color:#8b949e;letter-spacing:.06em}.e{color:#ff7b72}.g{color:#3fb950}
+.status{grid-column:1/3;background:#1f6feb;color:#fff;display:flex;gap:18px;padding:0 12px;align-items:center;font:11.5px -apple-system,Arial,sans-serif}
+</style>
+<div class="tree"><h5>EXPLORER</h5><div>▾ src</div><div>&nbsp;&nbsp;cart.ts</div><div class="on" data-t="file-active">&nbsp;&nbsp;checkout.ts</div><div>&nbsp;&nbsp;money.ts</div><div>&nbsp;&nbsp;tax.ts</div><div>▾ test</div><div data-t="file-test">&nbsp;&nbsp;checkout.test.ts</div><div>package.json</div><div>tsconfig.json</div></div>
+<div class="tabs"><div class="tab">cart.ts</div><div class="tab on" data-t="tab-active">checkout.ts</div><div class="tab">checkout.test.ts</div><div class="run" data-t="btn-run">▶ Run tests</div></div>
+<div class="code">
+<div class="ln"><i>12</i><span><span class="k">export function</span> <span class="f">applyDiscount</span>(total: Money, code: <span class="k">string</span>): Money {</span></div>
+<div class="ln"><i>13</i><span>&nbsp;&nbsp;<span class="k">const</span> rule = discounts.<span class="f">find</span>((d) =&gt; d.code === code);</span></div>
+<div class="ln"><i>14</i><span>&nbsp;&nbsp;<span class="k">if</span> (!rule) <span class="k">return</span> total;</span></div>
+<div class="ln"><i>15</i><span>&nbsp;&nbsp;<span class="c">// percent rules are stored as whole numbers</span></span></div>
+<div class="ln err" data-t="line-16"><i>16</i><span>&nbsp;&nbsp;<span class="k">const</span> cut = total.amount * <span data-t="bug">rule.percent</span>;</span></div>
+<div class="ln"><i>17</i><span>&nbsp;&nbsp;<span class="k">return</span> { ...total, amount: total.amount - cut };</span></div>
+<div class="ln"><i>18</i><span>}</span></div><div class="ln"><i>19</i><span></span></div>
+<div class="ln"><i>20</i><span><span class="k">export function</span> <span class="f">shippingFor</span>(country: <span class="k">string</span>): Money {</span></div>
+<div class="ln"><i>21</i><span>&nbsp;&nbsp;<span class="k">return</span> rates[country] ?? rates[<span class="s">"default"</span>];</span></div>
+<div class="ln"><i>22</i><span>}</span></div></div>
+<div class="term"><h6>TERMINAL</h6><div>$ npm test</div><div class="g">&nbsp;✓ cart adds items (3 ms)</div><div class="e" data-t="term-fail">&nbsp;✗ applies a 10% discount (5 ms)</div><div>&nbsp;&nbsp;&nbsp;Expected: <span data-t="expected">90</span></div><div>&nbsp;&nbsp;&nbsp;Received: <span data-t="received">-900</span></div><div class="c">Tests: 1 failed, 1 passed, 2 total</div></div>
+<div class="status"><span data-t="branch">⎇ fix/discount-math</span><span>0 ↓ 2 ↑</span><span style="margin-left:auto">Ln 16, Col 31</span><span>TypeScript</span></div>

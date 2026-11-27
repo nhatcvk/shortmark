@@ -64,3 +64,42 @@ test('missing text names the closest candidates', () => {
     },
   );
 });
+
+const word = (t, x, y, w, h, space = false) => ({ t, space, box: [x, y, w, h] });
+const lineOf = (text, x, y, w, h) => ({ text, conf: 1, box: [x, y, w, h], tokens: [word(text, x, y, w, h)] });
+
+test('a phrase that OCR split over two lines is found as one box', () => {
+  const ocr = {
+    lines: [
+      // A button label that wraps.
+      lineOf('Save and', 100, 100, 80, 16),
+      lineOf('continue', 104, 120, 72, 16),
+      // One row read as two runs because of a wide gap.
+      lineOf('Order', 400, 300, 50, 16),
+      lineOf('#1042', 462, 300, 52, 16),
+      // Far apart: never joined.
+      lineOf('Save and', 100, 400, 80, 16),
+      lineOf('exit', 100, 480, 30, 16),
+    ],
+  };
+  assert.deepEqual(boxOf(findText(ocr, 'Save and continue')), [100, 100, 80, 36]);
+  assert.deepEqual(boxOf(findText(ocr, 'Order #1042')), [400, 300, 114, 16]);
+  assert.equal(matchText(ocr, 'Save and exit').length, 0);
+  // A phrase that fits inside one line is not reported a second time by the joined pair.
+  assert.equal(matchText(ocr, 'continue').length, 1);
+});
+
+test('width variants, the dong sign and missing diacritics still match', () => {
+  const ocr = {
+    lines: [
+      lineOf('\uFF21\uFF22\uFF23\uFF11\uFF12\uFF13', 10, 10, 120, 20), // full-width ABC123
+      lineOf('475.000\u20AB', 10, 50, 90, 20),
+      lineOf('Thanh to\u00E1n', 10, 90, 100, 20),
+    ],
+  };
+  assert.deepEqual(boxOf(findText(ocr, 'ABC123')), [10, 10, 120, 20]);
+  assert.deepEqual(boxOf(findText(ocr, '475.000\u0111')), [10, 50, 90, 20]);
+  const plain = findText(ocr, 'Thanh toan');
+  assert.deepEqual(boxOf(plain), [10, 90, 100, 20]);
+  assert.equal(plain.kind, 'fuzzy', 'a match that ignores accents is flagged');
+});

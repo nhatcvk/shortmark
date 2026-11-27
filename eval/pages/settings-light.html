@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>settings</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif;color:#1f2933;background:#f6f7f9}
+.top{height:56px;background:#fff;border-bottom:1px solid #e3e6ea;display:flex;align-items:center;padding:0 24px;gap:16px}
+.brand{font-weight:700;font-size:17px;color:#3b5bdb}.search{margin-left:40px;width:320px;height:34px;border:1px solid #d5d9df;border-radius:8px;padding:0 12px;font:inherit;background:#f9fafb}
+.sp{flex:1}.avatar{width:32px;height:32px;border-radius:50%;background:#845ef7;color:#fff;display:grid;place-items:center;font-weight:600}
+.wrap{display:flex}.nav{width:240px;padding:24px 12px;height:844px;background:#fff;border-right:1px solid #e3e6ea}
+.nav a{display:block;padding:9px 14px;border-radius:8px;color:#4a5568;text-decoration:none;margin-bottom:2px}.nav a.on{background:#edf2ff;color:#3b5bdb;font-weight:600}
+.nav h4{margin:18px 14px 6px;font-size:11px;letter-spacing:.08em;color:#9aa5b1;text-transform:uppercase}
+main{padding:28px 40px;flex:1}h1{font-size:24px;margin:0 0 4px}.sub{color:#6b7785;margin-bottom:24px}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:24px;margin-bottom:20px;max-width:760px}
+.card h2{font-size:16px;margin:0 0 16px}.row{display:flex;gap:20px;margin-bottom:16px}.f{flex:1}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:#374151}
+input[type=text],select{width:100%;height:38px;border:1px solid #cfd6de;border-radius:8px;padding:0 12px;font:inherit;background:#fff;color:#1f2933}
+.hint{font-size:12px;color:#8793a1;margin-top:5px}
+.tg{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid #eef0f3}
+.sw{width:42px;height:24px;border-radius:12px;background:#cfd6de;position:relative}.sw.on{background:#37b24d}.sw:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}.sw.on:after{left:21px}
+.btn{display:inline-flex;align-items:center;height:38px;padding:0 18px;border-radius:8px;font-weight:600;border:1px solid transparent;font-size:14px}
+.primary{background:#3b5bdb;color:#fff}.ghost{background:#fff;border-color:#cfd6de;color:#374151}.danger{background:#fff;border-color:#e03131;color:#e03131}
+.acts{display:flex;gap:12px;max-width:760px}
+</style>
+<div class="top"><div class="brand">Lumen</div><input class="search" data-t="search" type="text" placeholder="Search settings"><div class="sp"></div><span data-t="plan" style="font-size:12px;background:#fff3bf;color:#8a6d00;padding:3px 10px;border-radius:999px;font-weight:600">Trial: 9 days left</span><div class="avatar" data-t="avatar">MK</div></div>
+<div class="wrap"><div class="nav"><h4>Account</h4><a class="on" data-t="nav-profile">Profile</a><a data-t="nav-security">Security</a><a data-t="nav-notifications">Notifications</a><h4>Workspace</h4><a>Members</a><a data-t="nav-billing">Billing</a><a>Integrations</a><a>API keys</a></div>
+<main><h1>Profile</h1><div class="sub">Manage how you appear to your teammates.</div>
+<div class="card"><h2>Personal details</h2>
+<div class="row"><div class="f"><label>Display name</label><input data-t="in-name" type="text" value="Mina Kovac"></div><div class="f"><label>Job title</label><input data-t="in-title" type="text" value="Support lead"></div></div>
+<div class="row"><div class="f"><label>Email address</label><input data-t="in-email" type="text" value="mina.kovac@lumen.example"><div class="hint">We send a confirmation when this changes.</div></div><div class="f"><label>Timezone</label><select data-t="in-tz"><option>(GMT+07:00) Bangkok, Hanoi</option></select></div></div></div>
+<div class="card"><h2>Preferences</h2>
+<div class="tg"><div><b>Weekly summary</b><div class="hint">A digest of activity every Monday.</div></div><div class="sw on" data-t="sw-weekly"></div></div>
+<div class="tg"><div><b>Show online status</b><div class="hint">Let teammates see when you are active.</div></div><div class="sw" data-t="sw-online"></div></div></div>
+<div class="acts"><span class="btn primary" data-t="btn-save">Save changes</span><span class="btn ghost" data-t="btn-cancel">Cancel</span><div class="sp" style="flex:1"></div><span class="btn danger" data-t="btn-delete">Delete account</span></div>
+</main></div>

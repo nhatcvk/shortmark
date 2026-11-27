@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>modal</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 "Segoe UI",-apple-system,Arial,sans-serif;color:#24292f;background:#fff}
+.top{height:52px;border-bottom:1px solid #d8dee4;display:flex;align-items:center;padding:0 28px;gap:24px}.top b{font-size:16px}
+.pg{padding:26px 28px;max-width:1000px}h1{font-size:22px;margin:0 0 18px}.it{display:flex;align-items:center;border:1px solid #d8dee4;border-radius:8px;padding:14px 18px;margin-bottom:10px}
+.it div{flex:1}.it small{color:#6e7781;display:block}.btn{display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:6px;border:1px solid #d0d7de;background:#f6f8fa;font-weight:600;font-size:13px;margin-left:8px}
+.red{color:#cf222e}.ov{position:fixed;inset:0;background:rgba(20,24,30,.55)}
+.dlg{position:fixed;left:50%;top:210px;transform:translateX(-50%);width:480px;background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.4);padding:24px}
+.dlg h2{margin:0 0 8px;font-size:18px}.dlg p{margin:0 0 14px;color:#57606a}.dlg input{width:100%;height:36px;border:1px solid #d0d7de;border-radius:6px;padding:0 10px;font:inherit;margin-bottom:18px}
+.da{display:flex;justify-content:flex-end;gap:8px}.solid{background:#cf222e;border-color:#cf222e;color:#fff}.x{position:absolute;right:16px;top:14px;width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:#6e7781;font-size:18px}
+</style>
+<div class="top"><b>Harbor</b><span>Projects</span><span>Teams</span><span>Audit log</span></div>
+<div class="pg"><h1>Projects</h1>
+<div class="it"><div><b>marketing-site</b><small>Updated 2 hours ago</small></div><span class="btn">Rename</span><span class="btn red" data-t="bg-delete-1">Delete</span></div>
+<div class="it"><div><b>billing-service</b><small>Updated yesterday</small></div><span class="btn">Rename</span><span class="btn red" data-t="bg-delete-2">Delete</span></div>
+<div class="it"><div><b>mobile-app</b><small>Updated 3 days ago</small></div><span class="btn">Rename</span><span class="btn red">Delete</span></div>
+<div class="it"><div><b>data-pipeline</b><small>Updated last week</small></div><span class="btn">Rename</span><span class="btn red">Delete</span></div></div>
+<div class="ov"></div>
+<div class="dlg" data-t="dialog"><div class="x" data-t="close">✕</div><h2>Delete billing-service?</h2><p>This removes the project and its 14 deployments. This action cannot be undone.</p>
+<label style="font-size:13px;font-weight:600;display:block;margin-bottom:6px">Type the project name to confirm</label><input data-t="in-confirm" type="text" placeholder="billing-service">
+<div class="da"><span class="btn" data-t="dlg-cancel">Cancel</span><span class="btn solid" data-t="dlg-delete">Delete project</span></div></div>

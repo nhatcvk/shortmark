@@ -57,7 +57,12 @@ export function ensureOcrHelper() {
  */
 export function runOcr(imagePath, { lang } = {}) {
   const languages = lang ? [].concat(lang).join(',') : '';
-  const digest = createHash('sha1').update(fs.readFileSync(imagePath)).update(`|${languages}`).digest('hex');
+  // The helper's own source is part of the key, so a better helper is not masked by old results.
+  const digest = createHash('sha1')
+    .update(fs.readFileSync(imagePath))
+    .update(`|${languages}|`)
+    .update(fs.readFileSync(HELPER_SOURCE))
+    .digest('hex');
 
   for (const dir of cacheDirs()) {
     try {
@@ -93,17 +98,23 @@ export function runOcr(imagePath, { lang } = {}) {
 
 const toBox = ([x, y, w, h]) => ({ x, y, w, h });
 
+// NFKC so full-width forms equal their plain ones ("（GMT＋９）" is "(GMT+9)"); OCR reads the dong sign as the letter.
 const normalize = (text, caseSensitive) => {
-  const nfc = text.normalize('NFC');
-  return caseSensitive ? nfc : nfc.toLowerCase();
+  const plain = text.normalize('NFKC').replace(/₫/g, 'đ');
+  return caseSensitive ? plain : plain.toLowerCase();
 };
 
-// Glyphs OCR confuses in UI fonts: I/l/1/| and O/0. Applied only when nothing matched as typed.
+// What OCR gets wrong in UI fonts: I/l/1/| and O/0, quote and dash styles, and accents
+// (dropped, or the wrong one). Applied only when nothing matched as typed.
 const fold = (text) =>
   text
     .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
     .replace(/[il1|!]/g, 'l')
     .replace(/[o0]/g, 'o')
+    .replace(/[‐-―−]/g, '-')
     .replace(/[‘’“”'"`]/g, '');
 
 /** Flatten a line's tokens into one string, remembering which token each character came from. */
@@ -138,48 +149,136 @@ function spanMatch(line, lineIndex, indexed, start, length, extra) {
   return { box, line: line.text, lineIndex, conf: line.conf, ...extra };
 }
 
+/**
+ * OCR returns one "line" per run of text it sees, which is not always what a person
+ * would call a line: a label that wraps is two of them, and a row with a wide gap or
+ * an odd glyph in it can be split in two. Pair up neighbours (and chains of three) so
+ * a phrase that spans the break can still be found.
+ */
+function joinedLines(lines) {
+  const next = lines.map((a, i) => {
+    const candidates = [];
+    lines.forEach((b, j) => {
+      if (i === j) return;
+      const [ax, ay, aw, ah] = a.box;
+      const [bx, by, bw, bh] = b.box;
+      const height = Math.min(ah, bh);
+      if (Math.max(ah, bh) > height * 1.6) return;
+      const overlapY = Math.min(ay + ah, by + bh) - Math.max(ay, by);
+      const overlapX = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+      const sameRow = overlapY > height * 0.5 && bx >= ax + aw - height * 0.3 && bx - (ax + aw) <= height * 1.5;
+      const wrapped = by > ay && by - (ay + ah) <= height * 0.9 && by + bh > ay + ah && overlapX > 0;
+      if (sameRow) candidates.push({ j, distance: bx - (ax + aw) });
+      else if (wrapped) candidates.push({ j, distance: height * 2 + (by - (ay + ah)) });
+    });
+    return candidates.sort((p, q) => p.distance - q.distance)[0]?.j;
+  });
+
+  const chain = (indices) => {
+    const parts = indices.map((i) => lines[i]);
+    const tokens = [];
+    const part = [];
+    parts.forEach((line, n) =>
+      line.tokens.forEach((token, t) => {
+        tokens.push(n > 0 && t === 0 ? { ...token, space: true } : token);
+        part.push(n);
+      }),
+    );
+    const boxes = parts.map((line) => toBox(line.box));
+    const u = unionBoxes(boxes);
+    return {
+      text: parts.map((line) => line.text).join(' '),
+      conf: Math.min(...parts.map((line) => line.conf ?? 1)),
+      box: [u.x, u.y, u.w, u.h],
+      tokens,
+      part,
+      parts: parts.length,
+    };
+  };
+  const joined = [];
+  next.forEach((j, i) => {
+    if (j === undefined) return;
+    joined.push(chain([i, j]));
+    const k = next[j];
+    if (k !== undefined && k !== i) joined.push(chain([i, j, k]));
+  });
+  return joined;
+}
+
 /** Every place `query` appears, best kind of match first: exact line, whole words, substring, fuzzy. */
 export function matchText(ocr, query, { match = 'contains', caseSensitive = false } = {}) {
   const transform = (text) => normalize(text, caseSensitive);
   const needle = transform(query).replace(/\s+/g, ' ').trim();
   if (!needle) throw usageError('target text is empty');
-
-  const exact = [];
-  const words = [];
-  const partial = [];
-  ocr.lines.forEach((line, lineIndex) => {
-    const indexed = indexLine(line, transform, true);
-    if (indexed.text === needle) {
-      exact.push(spanMatch(line, lineIndex, indexed, 0, indexed.text.length, { kind: 'exact' }));
-      return;
-    }
-    if (match === 'exact') return;
-    for (const at of occurrences(indexed.text, needle)) {
-      const end = at + needle.length;
-      const startsWord = at === 0 || indexed.owner[at - 1] !== indexed.owner[at];
-      const endsWord = end === indexed.text.length || indexed.owner[end] !== indexed.owner[end - 1];
-      const target = startsWord && endsWord ? words : partial;
-      target.push(spanMatch(line, lineIndex, indexed, at, needle.length, { kind: 'contains' }));
-    }
-  });
-  for (const tier of [exact, words, partial]) if (tier.length) return tier;
-
   const loose = (text) => fold(transform(text)).replace(/\s+/g, '');
   const looseNeedle = loose(query);
-  const fuzzy = [];
-  ocr.lines.forEach((line, lineIndex) => {
-    const indexed = indexLine(line, loose, false);
-    if (match === 'exact') {
-      if (indexed.text === looseNeedle) {
-        fuzzy.push(spanMatch(line, lineIndex, indexed, 0, indexed.text.length, { kind: 'fuzzy' }));
+
+  // A match in a joined line only counts if it really spans the break; otherwise the single line already has it.
+  const spansAll = (line, indexed, at, length) => {
+    if (!line.parts) return true;
+    const seen = new Set();
+    for (let i = at; i < at + length; i++) if (indexed.owner[i] >= 0) seen.add(line.part[indexed.owner[i]]);
+    return seen.size === line.parts;
+  };
+
+  const asTyped = (lines) => {
+    const exact = [];
+    const words = [];
+    const partial = [];
+    lines.forEach((line, lineIndex) => {
+      const indexed = indexLine(line, transform, true);
+      if (indexed.text === needle) {
+        exact.push(spanMatch(line, lineIndex, indexed, 0, indexed.text.length, { kind: 'exact' }));
+        return;
       }
-      return;
-    }
-    for (const at of occurrences(indexed.text, looseNeedle)) {
-      fuzzy.push(spanMatch(line, lineIndex, indexed, at, looseNeedle.length, { kind: 'fuzzy' }));
-    }
+      if (match === 'exact') return;
+      for (const at of occurrences(indexed.text, needle)) {
+        if (!spansAll(line, indexed, at, needle.length)) continue;
+        const end = at + needle.length;
+        const startsWord = at === 0 || indexed.owner[at - 1] !== indexed.owner[at];
+        const endsWord = end === indexed.text.length || indexed.owner[end] !== indexed.owner[end - 1];
+        const target = startsWord && endsWord ? words : partial;
+        target.push(spanMatch(line, lineIndex, indexed, at, needle.length, { kind: 'contains' }));
+      }
+    });
+    return [exact, words, partial].find((tier) => tier.length) ?? [];
+  };
+  const loosely = (lines) => {
+    const fuzzy = [];
+    lines.forEach((line, lineIndex) => {
+      const indexed = indexLine(line, loose, false);
+      if (match === 'exact') {
+        if (indexed.text === looseNeedle) {
+          fuzzy.push(spanMatch(line, lineIndex, indexed, 0, indexed.text.length, { kind: 'fuzzy' }));
+        }
+        return;
+      }
+      for (const at of occurrences(indexed.text, looseNeedle)) {
+        if (!spansAll(line, indexed, at, looseNeedle.length)) continue;
+        fuzzy.push(spanMatch(line, lineIndex, indexed, at, looseNeedle.length, { kind: 'fuzzy' }));
+      }
+    });
+    return fuzzy;
+  };
+
+  let joined;
+  const acrossLines = () => (joined ??= joinedLines(ocr.lines));
+  for (const attempt of [() => asTyped(ocr.lines), () => asTyped(acrossLines()), () => loosely(ocr.lines), () => loosely(acrossLines())]) {
+    const found = attempt();
+    if (found.length) return dedupe(found);
+  }
+  return [];
+}
+
+/** A chain of three lines contains its pairs: keep one match per place. */
+function dedupe(matches) {
+  const seen = new Set();
+  return matches.filter((m) => {
+    const key = [m.box.x, m.box.y, m.box.w, m.box.h].map(Math.round).join();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
-  return fuzzy;
 }
 
 function bigrams(text) {

@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>chat</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14.5px/1.45 -apple-system,"Helvetica Neue",Arial,sans-serif;background:#fff;color:#1d1c1d;display:grid;grid-template-columns:260px 1fr;height:100vh}
+.ch{background:#3f0e40;color:#cfc3cf;padding:14px 0}.ch h3{color:#fff;margin:0 18px 14px;font-size:17px}.ch div{padding:4px 18px}.ch .on{background:#1164a3;color:#fff}.ch .u{color:#fff;font-weight:700}
+.bd{color:#fff;background:#e01e5a;border-radius:9px;font-size:11px;padding:0 6px;float:right;font-weight:700}
+main{display:flex;flex-direction:column}.hd{height:56px;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;padding:0 22px;gap:14px}.hd b{font-size:17px}.hd span{color:#616061;font-size:13px}
+.hd .hb{margin-left:auto;border:1px solid #c9c9c9;border-radius:6px;padding:5px 12px;font-weight:600;font-size:13px;color:#1d1c1d}
+.ms{flex:1;padding:14px 22px}.m{display:flex;gap:12px;margin-bottom:16px}.av{width:38px;height:38px;border-radius:8px;flex:none}.m b{margin-right:8px}.m time{color:#868686;font-size:12px}
+.q{border-left:4px solid #ddd;padding:6px 12px;margin-top:6px;color:#444;background:#f8f8f8;border-radius:0 6px 6px 0}.re{display:inline-flex;gap:5px;border:1px solid #c7ddf2;background:#e8f3fc;border-radius:12px;padding:1px 9px;font-size:12.5px;margin-top:6px}
+.in{margin:0 22px 20px;border:1px solid #868686;border-radius:10px;padding:12px 14px;display:flex;align-items:center;color:#868686}.send{margin-left:auto;background:#007a5a;color:#fff;font-weight:700;border-radius:6px;padding:6px 14px}
+code{background:#f1f1f1;border:1px solid #ddd;border-radius:4px;padding:1px 5px;color:#c7254e;font-size:13px}
+</style>
+<div class="ch"><h3>Acme Support</h3><div># general</div><div class="on"># incidents</div><div class="u" data-t="ch-billing"># billing-help <span class="bd" data-t="badge">3</span></div><div># random</div><div style="margin-top:14px;font-size:12px">DIRECT MESSAGES</div><div>● Dana Whitfield</div><div>○ Ravi Shah</div></div>
+<main><div class="hd"><b># incidents</b><span>Live incident coordination</span><span class="hb" data-t="btn-huddle">Start huddle</span></div>
+<div class="ms">
+<div class="m"><div class="av" style="background:#e8912d"></div><div><b>Dana Whitfield</b><time>10:02</time><div>Card payments are failing for EU customers since about 09:50.</div><span class="re" data-t="react">👀 4</span></div></div>
+<div class="m"><div class="av" style="background:#2d9ee8"></div><div><b>Ravi Shah</b><time>10:04</time><div>Confirmed. The gateway returns <code data-t="code">402 card_declined</code> for every request from region eu-west.</div></div></div>
+<div class="m"><div class="av" style="background:#7c3aed"></div><div><b>Imani Cole</b><time>10:07</time><div>Affected customer for reference:</div><div class="q" data-t="quote">Elena Marsh · <span data-t="pii-email">elena.marsh@customer.example</span> · card ending <span data-t="pii-card">4417</span> · phone <span data-t="pii-phone">+44 20 7946 0321</span></div></div></div>
+<div class="m"><div class="av" style="background:#e8912d"></div><div><b>Dana Whitfield</b><time>10:11</time><div>Rolling back gateway config v41 now. ETA <span data-t="eta">5 minutes</span>.</div></div></div>
+<div class="m"><div class="av" style="background:#2d9ee8"></div><div><b>Ravi Shah</b><time>10:18</time><div data-t="msg-ok">Rollback done, success rate back to 99.2%.</div></div></div></div>
+<div class="in" data-t="composer">Message #incidents<span class="send" data-t="btn-send">Send</span></div></main>

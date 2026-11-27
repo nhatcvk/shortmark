@@ -18,7 +18,7 @@ import {
   segmentHitsBox,
   unionBoxes,
 } from './geometry.mjs';
-import { findText, runOcr } from './ocr.mjs';
+import { findText, ocrStatus, runOcr } from './ocr.mjs';
 import { drawTextBlock, layoutText } from './text.mjs';
 
 const COMMON_KEYS = ['type', 'id', 'color', 'opacity', 'note'];
@@ -182,8 +182,7 @@ class Scene {
     this.ocrResult = ocr ?? null;
     this.warnings = [];
     this.scale = spec.scale === undefined ? 1 : number(spec.scale, 'spec.scale', { min: 0.01, max: 100 });
-    // Stroke and type sizes follow the image so a retina capture is not annotated in hairlines.
-    this.k = clamp(this.W / 1400, 1, 4);
+    this.k = this.uiScale();
     this.measure = createCanvas(4, 4).getContext('2d');
     this.stats = buildImageStats(image, this.W, this.H);
     this.base = createCanvas(this.W, this.H).getContext('2d');
@@ -198,8 +197,9 @@ class Scene {
           : number(style.strokeWidth, 'spec.style.strokeWidth', { min: 0.5 }) * this.scale,
       fontSize:
         style.fontSize === undefined
-          ? Math.round(24 * this.k)
+          ? Math.round(20 * this.k)
           : number(style.fontSize, 'spec.style.fontSize', { min: 4 }) * this.scale,
+      fontSizeGiven: style.fontSize !== undefined,
       font: style.font,
       halo: style.halo ?? true,
       shadow: style.shadow ?? false,
@@ -215,6 +215,67 @@ class Scene {
 
   warn(message) {
     this.warnings.push(message);
+  }
+
+  /**
+   * How big marks should be. They must stay visible when the picture is shown at
+   * document width (so they grow with the image) and they must suit the interface in
+   * it (so they grow with its text): a phone screenshot is narrow in pixels but drawn
+   * at 3x, and a crop of a retina capture is small but still 2x.
+   */
+  /**
+   * OCR, when it can be had for free: already run, injected, or the helper already built.
+   * Layout uses it to keep marks off text, but never builds the helper just for that.
+   */
+  get passiveOcr() {
+    if (this.passive === undefined) {
+      this.passive = null;
+      if (this.ocrResult || ocrStatus().built) {
+        try {
+          this.passive = this.ocr;
+        } catch {
+          // OCR is unavailable here; layout falls back to what the pixels show.
+        }
+      }
+    }
+    return this.passive;
+  }
+
+  /** Where the picture's own words are, as boxes. Empty when there is no OCR to ask. */
+  get wordBoxes() {
+    this.words ??= (this.passiveOcr?.lines ?? []).flatMap((line) =>
+      (line.tokens.length ? line.tokens : [line]).map((token) => ({ x: token.box[0], y: token.box[1], w: token.box[2], h: token.box[3] })),
+    );
+    return this.words;
+  }
+
+  /** Share of a box that lies on the picture's own text. */
+  textUnder(box) {
+    let covered = 0;
+    for (const word of this.wordBoxes) covered += intersectionArea(box, word);
+    return covered / (box.w * box.h);
+  }
+
+  uiScale() {
+    const byWidth = this.W / 1400;
+    let byText = 0;
+    const ocr = this.passiveOcr;
+    if (ocr) {
+      {
+        const heights = [];
+        for (const line of ocr.lines) {
+          const length = line.text.trim().length;
+          if (length >= 3) for (let i = 0; i < length; i++) heights.push(line.box[3]);
+        }
+        if (ocr.lines.length >= 5 && heights.length) {
+          heights.sort((a, b) => a - b);
+          // Body text in a 1x interface is 13-14 px, which OCR boxes at about 17 px.
+          byText = heights[Math.floor(heights.length / 2)] / 17;
+        }
+      }
+    }
+    const roomy = Math.max(1, this.W / 420); // a label must still fit across a narrow picture
+    return clamp(Math.min(Math.max(byWidth, byText), roomy), 1, 4);
   }
 
   // ---- lengths ---------------------------------------------------------
@@ -269,8 +330,8 @@ class Scene {
   resolveTarget(target, where, allowed = TARGET_KEYS) {
     const found = this.locateTarget(target, where, allowed);
     if (!isObject(target) || target.fit === undefined) return found;
-    oneOf(target.fit, ['control'], `${where}.fit`);
-    const fitted = this.fitControl(expandBox(found.box, found.outset), where);
+    const mode = oneOf(target.fit, ['control', 'container'], `${where}.fit`);
+    const fitted = this.fitControl(expandBox(found.box, found.outset), where, mode);
     return fitted ? { box: fitted, kind: 'control', outset: 0 } : found;
   }
 
@@ -335,17 +396,84 @@ class Scene {
       return match;
     });
     const boxes = matches.map((match) => this.inkBox(match.box));
+    const box = unionBoxes(boxes);
     return {
-      box: unionBoxes(boxes),
+      box,
       kind: 'text',
       outset: 0,
-      textHeight: Math.min(...boxes.map((box) => box.h)),
+      textHeight: Math.min(...boxes.map((part) => part.h)),
+      room: this.roomBeside(box),
     };
+  }
+
+  /** How far it is from a text box to the nearest other word on its own row, on each side. */
+  roomBeside(box) {
+    const room = { left: Infinity, right: Infinity, above: Infinity, below: Infinity };
+    for (const word of this.wordBoxes) {
+      if (intersectionArea(word, box) > word.w * word.h * 0.3) continue;
+      if (Math.min(box.x + box.w, word.x + word.w) - Math.max(box.x, word.x) > 0) {
+        // The line above or below: in a terminal or a table the rows are close together.
+        const over = word.y + word.h / 2 < box.y && box.y - (word.y + word.h) < box.h;
+        const under = word.y + word.h / 2 > box.y + box.h && word.y - (box.y + box.h) < box.h;
+        if (over || under) {
+          const ink = this.inkBox(word);
+          if (over) room.above = Math.min(room.above, box.y - (ink.y + ink.h));
+          else room.below = Math.min(room.below, ink.y - (box.y + box.h));
+        }
+      }
+      if (Math.min(box.y + box.h, word.y + word.h) - Math.max(box.y, word.y) < Math.min(box.h, word.h) * 0.5) continue;
+      const centre = word.x + word.w / 2;
+      const before = centre < box.x && box.x - (word.x + word.w) < box.h * 2;
+      const after = centre > box.x + box.w && word.x - (box.x + box.w) < box.h * 2;
+      if (!before && !after) continue;
+      const ink = this.inkBox(word); // OCR boxes are loose; the gap that shows is between the glyphs
+      if (before) room.left = Math.min(room.left, box.x - (ink.x + ink.w));
+      else room.right = Math.min(room.right, ink.x - (box.x + box.w));
+    }
+    return room;
   }
 
   // ---- reading the picture ---------------------------------------------
 
   /** Pixels of a region of the untouched image. */
+  /** Luminance of every pixel at full size, read once: thin borders vanish from the thumbnail statistics. */
+  get luminance() {
+    if (!this.lum) {
+      const { data } = this.base.getImageData(0, 0, this.W, this.H);
+      this.lum = new Uint8Array(this.W * this.H);
+      for (let i = 0; i < this.lum.length; i++) {
+        this.lum[i] = (data[i * 4] * 54 + data[i * 4 + 1] * 183 + data[i * 4 + 2] * 19) >> 8;
+      }
+    }
+    return this.lum;
+  }
+
+  /**
+   * How many edges a straight line crosses - a button border, a rule, a row of text.
+   * An arrow drawn across them looks like it belongs to whatever it runs over.
+   */
+  crossings(from, to) {
+    const lum = this.luminance;
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const skip = 3;
+    const quiet = Math.max(4, Math.round(3 * this.k)); // one border is one crossing, however thick
+    let count = 0;
+    let last = -Infinity;
+    let previous = null;
+    for (let d = skip; d <= length - skip; d++) {
+      const x = clamp(Math.round(from[0] + ((to[0] - from[0]) * d) / length), 0, this.W - 1);
+      const y = clamp(Math.round(from[1] + ((to[1] - from[1]) * d) / length), 0, this.H - 1);
+      const value = lum[y * this.W + x];
+      if (previous !== null && Math.abs(value - previous) > 10 && d - last > quiet) {
+        count++;
+        last = d;
+      }
+      if (previous !== null && Math.abs(value - previous) > 10) last = d;
+      previous = value;
+    }
+    return count;
+  }
+
   pixels(box) {
     const region = this.clipped(box);
     return { ...region, data: this.base.getImageData(region.x, region.y, region.w, region.h).data };
@@ -411,12 +539,15 @@ class Scene {
   }
 
   /**
-   * Grow a box to the control it sits in: flood the flat colour that surrounds it
-   * (a button face, a pill, the inside of a field) and take that area's bounds.
-   * Returns null when the surrounding colour is just the page.
+   * Grow a box to the thing it sits in. The colour that surrounds it (a button face,
+   * a pill, the inside of a field, a card) is flooded outward and the bounds of that
+   * area are the answer. "control" looks only in a band around the target, so a page
+   * background is told apart from a button; "container" looks at the whole picture
+   * and finds the card, panel or dialog. Returns null when nothing encloses the target.
    */
-  fitControl(box, where) {
-    const reach = Math.max(box.h * 5, 60 * this.k);
+  fitControl(box, where, mode = 'control') {
+    const container = mode === 'container';
+    const reach = container ? Math.max(this.W, this.H) : Math.max(box.h * 5, 60 * this.k);
     const region = this.pixels({ x: 0, y: box.y - reach, w: this.W, h: box.h + reach * 2 });
     const { data, w, h } = region;
     const gap = Math.max(2, Math.round(box.h * 0.2));
@@ -429,61 +560,134 @@ class Scene {
     for (let x = rx0; x <= rx1; x++) ring.push(ry0 * w + x, ry1 * w + x);
     for (let y = ry0; y <= ry1; y++) ring.push(y * w + rx0, y * w + rx1);
 
-    // The control's face is the commonest colour on a ring just outside the target.
+    // The face is the commonest colour on a ring just outside the target.
     const buckets = new Map();
     for (const i of ring) {
       const key = ((data[i * 4] >> 3) << 10) | ((data[i * 4 + 1] >> 3) << 5) | (data[i * 4 + 2] >> 3);
-      const bucket = buckets.get(key) ?? buckets.set(key, { n: 0, r: 0, g: 0, b: 0 }).get(key);
+      const bucket = buckets.get(key) ?? buckets.set(key, { n: 0, r: 0, g: 0, b: 0, exact: new Map() }).get(key);
       bucket.n++;
       bucket.r += data[i * 4];
       bucket.g += data[i * 4 + 1];
       bucket.b += data[i * 4 + 2];
+      const rgb = (data[i * 4] << 16) | (data[i * 4 + 1] << 8) | data[i * 4 + 2];
+      bucket.exact.set(rgb, (bucket.exact.get(rgb) ?? 0) + 1);
     }
     const top = [...buckets.values()].reduce((best, bucket) => (bucket.n > best.n ? bucket : best));
     const face = [top.r / top.n, top.g / top.n, top.b / top.n];
+    // A lossless screenshot paints a flat face in exactly one colour, so a tight tolerance can
+    // tell a white card from an off-white page; a JPEG needs room for its noise.
+    const clean = Math.max(...top.exact.values()) / top.n > 0.9;
+    const tolerance = clean ? 4 : 10;
+    const step = (i, j) =>
+      Math.max(Math.abs(data[i * 4] - data[j * 4]), Math.abs(data[i * 4 + 1] - data[j * 4 + 1]), Math.abs(data[i * 4 + 2] - data[j * 4 + 2]));
     const onFace = (i) =>
-      Math.max(Math.abs(data[i * 4] - face[0]), Math.abs(data[i * 4 + 1] - face[1]), Math.abs(data[i * 4 + 2] - face[2])) <= 10;
+      Math.max(Math.abs(data[i * 4] - face[0]), Math.abs(data[i * 4 + 1] - face[1]), Math.abs(data[i * 4 + 2] - face[2])) <= tolerance;
 
-    const seen = new Uint8Array(w * h);
-    const stack = [];
-    for (const i of ring) {
-      if (!seen[i] && onFace(i)) {
-        seen[i] = 1;
-        stack.push(i);
-      }
-    }
-    let minX = w;
-    let maxX = -1;
-    let minY = h;
-    let maxY = -1;
-    while (stack.length) {
-      const i = stack.pop();
-      const x = i % w;
-      const y = (i - x) / w;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-      for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
-        if (next >= 0 && !seen[next] && onFace(next)) {
-          seen[next] = 1;
-          stack.push(next);
+    /** Flood from the ring. `joins(next, from)` decides whether a neighbouring pixel belongs. */
+    const flood = (seeds, joins) => {
+      const seen = new Uint8Array(w * h);
+      const stack = [];
+      for (const i of seeds) {
+        if (!seen[i]) {
+          seen[i] = 1;
+          stack.push(i);
         }
       }
-    }
+      let minX = w;
+      let maxX = -1;
+      let minY = h;
+      let maxY = -1;
+      while (stack.length) {
+        const i = stack.pop();
+        const x = i % w;
+        const y = (i - x) / w;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+          if (next >= 0 && !seen[next] && joins(next, i)) {
+            seen[next] = 1;
+            stack.push(next);
+          }
+        }
+      }
+      if (maxX < 0) return null;
 
-    // Reaching the limit of the search band means the colour is the page, not a control.
-    const escaped =
-      maxX < 0 ||
-      (minY === 0 && region.y > 0) ||
-      (maxY === h - 1 && region.y + h < this.H) ||
-      (maxX - minX + 1) * (maxY - minY + 1) > this.W * this.H * 0.3;
-    if (escaped) {
-      this.warn(`${where}: "fit": "control" found no button, field or pill around this target (it sits on the page background); the target is used as given`);
-      return null;
-    }
-    // One pixel out, to take in the anti-aliased rim the flood stops short of.
-    return this.clipped(expandBox({ x: minX, y: region.y + minY, w: maxX - minX + 1, h: maxY - minY + 1 }, 1));
+      const area = (maxX - minX + 1) * (maxY - minY + 1);
+      const escaped = container
+        ? area > this.W * this.H * 0.6
+        : (minY === 0 && region.y > 0) || (maxY === h - 1 && region.y + h < this.H) || area > this.W * this.H * 0.3;
+
+      // A real control ends at an edge. Where the flood merely ran out of tolerance (a
+      // gradient drifting away from the colour it started with) the pixels just past the
+      // boundary look the same as the ones on it.
+      const sharp = (pixels, outward) => {
+        let total = 0;
+        let hard = 0;
+        for (const i of pixels) {
+          total++;
+          const beyond = outward(i);
+          if (beyond.some((j) => j < 0 || step(i, j) > tolerance + 1)) hard++;
+        }
+        return total === 0 || hard / total >= 0.5;
+      };
+      const column = (x0) => {
+        const found = [];
+        for (let y = minY; y <= maxY; y++) for (const x of x0) if (x >= 0 && x < w && seen[y * w + x]) found.push(y * w + x);
+        return found;
+      };
+      const row = (y0) => {
+        const found = [];
+        for (const y of y0) if (y >= 0 && y < h) for (let x = minX; x <= maxX; x++) if (seen[y * w + x]) found.push(y * w + x);
+        return found;
+      };
+      const out = (dx, dy) => (i) => {
+        const x = i % w;
+        const y = (i - x) / w;
+        return [2, 3].map((n) => {
+          const nx = x + dx * n;
+          const ny = y + dy * n;
+          // Past the edge of the picture is as hard an edge as there is.
+          return nx < 0 || nx >= w || ny < 0 || ny >= h ? -1 : ny * w + nx;
+        });
+      };
+      const soft = [
+        sharp(column([minX, minX + 1]), out(-1, 0)),
+        sharp(column([maxX, maxX - 1]), out(1, 0)),
+        sharp(row([minY, minY + 1]), out(0, -1)),
+        sharp(row([maxY, maxY - 1]), out(0, 1)),
+      ].filter((ok) => !ok).length;
+      // One pixel out, to take in the anti-aliased rim the flood stops short of.
+      const bounds = this.clipped(expandBox({ x: minX, y: region.y + minY, w: maxX - minX + 1, h: maxY - minY + 1 }, 1));
+      return { bounds, escaped, soft };
+    };
+
+    const flat = flood(
+      ring.filter((i) => onFace(i)),
+      (next) => onFace(next),
+    );
+    if (flat && !flat.escaped && flat.soft === 0) return flat.bounds;
+
+    // A gradient face: follow the colour as it drifts, stopping only at real edges.
+    const smooth = (i) => {
+      const x = i % w;
+      const y = (i - x) / w;
+      return x > 0 && x < w - 1 && y > 0 && y < h - 1 && step(i, i - 1) <= 3 && step(i, i + 1) <= 3 && step(i, i - w) <= 3 && step(i, i + w) <= 3;
+    };
+    const graded = flood(ring.filter(smooth), (next, from) => step(next, from) <= 3);
+    if (graded && !graded.escaped && graded.soft === 0) return graded.bounds;
+    if (flat && !flat.escaped && flat.soft === 1) return flat.bounds;
+
+    const what = container ? 'card, panel or dialog' : 'button, field or pill';
+    const why =
+      flat && !flat.escaped
+        ? 'its edges are not clear enough to trace'
+        : container
+          ? 'the colour around it runs across most of the picture'
+          : 'it sits on the page background';
+    this.warn(`${where}: "fit": "${mode}" found no ${what} around this target (${why}); the target is used as given`);
+    return null;
   }
 
   /** The box an annotation is about: `target`, `box`, or loose x/y/w/h. */
@@ -528,7 +732,19 @@ class Scene {
       // A thin, even gap between a control and the frame drawn around it.
       px = py = Math.round(3 * this.k);
     }
-    return expandBox(target.box, px + target.outset, py + target.outset);
+    const grown = expandBox(target.box, px + target.outset, py + target.outset);
+    if (annotation.padding === undefined && target.kind === 'text' && target.room) {
+      // Stop about halfway to the next word, so the frame does not lean on it.
+      const left = Math.min(px, Math.max(2, target.room.left * 0.5));
+      const right = Math.min(px, Math.max(2, target.room.right * 0.5));
+      const above = Math.min(py, Math.max(2, target.room.above * 0.5));
+      const below = Math.min(py, Math.max(2, target.room.below * 0.5));
+      grown.x = target.box.x - left;
+      grown.w = target.box.w + left + right;
+      grown.y = target.box.y - above;
+      grown.h = target.box.h + above + below;
+    }
+    return grown;
   }
 
   /**
@@ -645,9 +861,24 @@ class Scene {
     return item.resolved;
   }
 
+  /**
+   * A frame at the edge of the picture would lose a side (its stroke is drawn outside
+   * the box). Pull it in just enough for the whole stroke to show.
+   */
+  onImage(box, sw) {
+    const x0 = Math.max(box.x, sw + 1);
+    const y0 = Math.max(box.y, sw + 1);
+    const x1 = Math.min(box.x + box.w, this.W - sw - 1);
+    const y1 = Math.min(box.y + box.h, this.H - sw - 1);
+    // Only padding and stroke are trimmed. A box well off the picture is a mistake to report, not to hide.
+    const trimmed = Math.max(x0 - box.x, y0 - box.y, box.x + box.w - x1, box.y + box.h - y1);
+    if (trimmed > Math.max(12 * this.k, sw * 4) || x1 - x0 < 4 || y1 - y0 < 4) return box;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
   resolve_rect(a, base, where) {
     const sw = this.strokeWidth(a, where);
-    const box = this.paddedBox(a, this.ownTarget(a, where), where, 0.4);
+    const box = this.onImage(this.paddedBox(a, this.ownTarget(a, where), where, 0.4), sw);
     return {
       box,
       sw,
@@ -671,7 +902,7 @@ class Scene {
 
   resolve_ellipse(a, base, where) {
     const sw = this.strokeWidth(a, where);
-    const box = this.ellipseBox(a, where);
+    const box = this.onImage(this.ellipseBox(a, where), sw);
     return { box, sw, fill: this.fill(a, base.color, where), dash: this.dash(a, sw, where), refBox: box, outset: sw, shape: 'ellipse' };
   }
 
@@ -693,8 +924,11 @@ class Scene {
     const endCentre = end.point ?? boxCenter(end.box);
     const from = start.point ?? edgePoint(expandBox(start.box, gap), endCentre, start.shape);
     const to = end.point ?? edgePoint(expandBox(end.box, gap), startCentre, end.shape);
-    if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 2) {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (length < 2) {
       this.warn(`${where}: "from" and "to" resolve to the same place, nothing to draw`);
+    } else if (isArrow && length < sw * 7) {
+      this.warn(`${where}: "from" and "to" are only ${Math.round(length)} px apart, too close for a readable arrow - start it further away, or bend it around with "anchor" and "curve"`);
     }
     const bounds = normalizeBox({ x: from[0], y: from[1], w: to[0] - from[0], h: to[1] - from[1] });
     return {
@@ -702,12 +936,56 @@ class Scene {
       to,
       sw,
       head: isArrow ? oneOf(a.head ?? 'end', HEADS, `${where}.head`) : 'none',
-      curve: isArrow && a.curve !== undefined ? number(a.curve, `${where}.curve`, { min: -1, max: 1 }) : 0,
+      curve: !isArrow ? 0 : a.curve !== undefined ? number(a.curve, `${where}.curve`, { min: -1, max: 1 }) : this.clearCurve(from, to, sw, [start.box, end.box]),
       dash: this.dash(a, sw, where),
       refBox: bounds,
       outset: sw,
       shape: 'rect',
     };
+  }
+
+  /**
+   * The bend for an arrow that was not given one: straight unless that strikes through
+   * words, in which case the gentlest curve that misses the most of them.
+   */
+  clearCurve(from, to, sw, ends) {
+    const own = ends.filter(Boolean).map((box) => expandBox(box, sw));
+    const words = this.wordBoxes.filter((word) => !own.some((box) => intersectionArea(word, box) > 0));
+    if (!words.length) return 0;
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const hits = (curve) => {
+      const control = [(from[0] + to[0]) / 2 - dy * curve, (from[1] + to[1]) / 2 + dx * curve];
+      const struck = new Set();
+      const steps = Math.max(12, Math.round(Math.hypot(dx, dy) / 6));
+      const stride = Math.ceil(steps / 10);
+      let borders = 0;
+      let previous = from;
+      for (let n = 1; n <= steps; n++) {
+        const t = n / steps;
+        const x = (1 - t) * (1 - t) * from[0] + 2 * (1 - t) * t * control[0] + t * t * to[0];
+        const y = (1 - t) * (1 - t) * from[1] + 2 * (1 - t) * t * control[1] + t * t * to[1];
+        if (x < 0 || y < 0 || x > this.W || y > this.H) return Infinity;
+        words.forEach((word, index) => {
+          if (x >= word.x - sw && x <= word.x + word.w + sw && y >= word.y - sw && y <= word.y + word.h + sw) struck.add(index);
+        });
+        if (n % stride === 0 || n === steps) {
+          borders += this.crossings(previous, [x, y]);
+          previous = [x, y];
+        }
+      }
+      return { words: struck.size, cost: struck.size + Math.min(borders, 12) * 0.2 };
+    };
+    const straight = hits(0);
+    if (straight.words === 0) return 0;
+    // Only a gentle bend: a wide swoop draws more attention than the words it avoids.
+    let best = { curve: 0, cost: straight.cost };
+    for (const curve of [0.12, -0.12, 0.22, -0.22]) {
+      const found = hits(curve);
+      const cost = found === Infinity ? Infinity : found.cost + Math.abs(curve) * 3;
+      if (cost < best.cost) best = { curve, cost };
+    }
+    return best.curve;
   }
 
   resolve_text(a, base, where) {
@@ -729,8 +1007,14 @@ class Scene {
   resolve_callout(a, base, where) {
     const shape = oneOf(a.shape ?? 'rect', ['rect', 'ellipse', 'none'], `${where}.shape`);
     const sw = this.strokeWidth(a, where);
-    const box = shape === 'ellipse' ? this.ellipseBox(a, where) : this.paddedBox(a, this.ownTarget(a, where), where, shape === 'none' ? 0.1 : 0.4);
+    const raw = shape === 'ellipse' ? this.ellipseBox(a, where) : this.paddedBox(a, this.ownTarget(a, where), where, shape === 'none' ? 0.1 : 0.4);
+    const box = shape === 'none' ? raw : this.onImage(raw, sw);
     const style = this.labelStyle(a, base.color, where);
+    // A label wider than most of the picture (a long sentence on a phone screenshot) is wrapped.
+    if (style.maxWidth === undefined) {
+      const limit = this.W * 0.62;
+      if (layoutText(this.measure, this.labelText(a, where), style).width > limit) style.maxWidth = limit;
+    }
     const layout = layoutText(this.measure, this.labelText(a, where), style);
     return {
       box,
@@ -757,30 +1041,203 @@ class Scene {
 
   resolve_step(a, base, where) {
     if (typeof a.n !== 'number' && typeof a.n !== 'string') throw usageError(`${where}.n: expected the step number, e.g. 1`);
-    const diameter = a.size === undefined ? Math.round(this.style.fontSize * 1.5) : this.size(a.size, `${where}.size`, { min: 6 });
+    let diameter = a.size === undefined ? Math.round(this.style.fontSize * 1.5) : this.size(a.size, `${where}.size`, { min: 6 });
     let centre;
+    let auto = null;
     if (a.at !== undefined) {
       if (BOX_KEYS.some((key) => key !== 'padding' && a[key] !== undefined)) throw usageError(`${where}: give "at" or "target", not both`);
       const at = this.resolvePoint(a.at, `${where}.at`);
       centre = at.point ?? boxCenter(at.box);
     } else {
-      const box = this.paddedBox(a, this.ownTarget(a, where), where, 0.4);
-      centre = anchorPoint(box, oneOf(a.anchor ?? 'top-left', Object.keys(ANCHORS), `${where}.anchor`));
+      const target = this.ownTarget(a, where);
+      const box = this.paddedBox(a, target, where, 0.4);
+      const round = target.shape === 'ellipse';
+      if (a.anchor !== undefined) {
+        centre = anchorPoint(box, oneOf(a.anchor, Object.keys(ANCHORS), `${where}.anchor`));
+      } else {
+        let found = this.badgeSpot(box, diameter, base.index, round);
+        if (found.covers && a.size === undefined) {
+          // In a crowded corner a slightly smaller badge may fit where the full one would hide a letter.
+          const smaller = Math.round(diameter * 0.75);
+          const retry = this.badgeSpot(box, smaller, base.index, round);
+          if (!retry.covers) {
+            found = retry;
+            diameter = smaller;
+          }
+        }
+        if (found.covers) {
+          this.warn(`${where}: every place around the target has something in it, so the step badge covers part of the picture - check the output; a smaller "size", an "anchor" or "at": [x, y] can move it`);
+        }
+        centre = found.spot;
+        (this.badgeKinds ??= new Set()).add(found.kind);
+        if (a.size === undefined) auto = { box, round };
+      }
     }
+    return {
+      ...this.badgeAt(centre, diameter),
+      label: String(a.n),
+      textColor: a.textColor === undefined ? contrastOn(base.color) : parseColor(a.textColor, `${where}.textColor`).css,
+      shape: 'ellipse',
+      auto,
+    };
+  }
+
+  badgeAt(centre, diameter) {
     // A badge on a corner at the image edge would be cut in half: keep it whole.
     const ring = Math.max(2, diameter * 0.07);
     const reach = diameter / 2 + ring;
     const cx = clamp(centre[0], Math.min(reach, this.W / 2), Math.max(this.W - reach, this.W / 2));
     const cy = clamp(centre[1], Math.min(reach, this.H / 2), Math.max(this.H - reach, this.H / 2));
     const box = { x: cx - diameter / 2, y: cy - diameter / 2, w: diameter, h: diameter };
-    return {
-      box,
-      label: String(a.n),
-      textColor: a.textColor === undefined ? contrastOn(base.color) : parseColor(a.textColor, `${where}.textColor`).css,
-      refBox: box,
-      outset: ring,
-      shape: 'ellipse',
+    return { box, refBox: box, outset: ring };
+  }
+
+  /** One badge had to shrink to fit: the others that placed themselves follow, so the steps read as a set. */
+  evenBadges() {
+    const auto = this.resolved.filter((item) => item.type === 'step' && item.auto);
+    if (auto.length < 2) return;
+    const smallest = Math.min(...auto.map((item) => item.box.w));
+    for (const item of auto) {
+      if (item.box.w <= smallest) continue;
+      const found = this.badgeSpot(item.auto.box, smallest, item.index, item.auto.round);
+      Object.assign(item, this.badgeAt(found.spot, smallest));
+    }
+  }
+
+  /**
+   * How much of the picture's own detail (text, icons) lies under a disc: the share of
+   * its pixels that sit on an edge. The outline of `around` itself is not counted - a
+   * badge on the corner of a button is meant to straddle that button's border.
+   */
+  detailUnder(centre, diameter, around) {
+    const radius = diameter / 2;
+    const region = this.pixels({ x: centre[0] - radius, y: centre[1] - radius, w: diameter + 1, h: diameter + 1 });
+    const { data, w, h } = region;
+    // `around` is the outer edge of the frame; the control's own border lies a little way inside it.
+    const inner = Math.round(8 * this.k);
+    const onOutline = (x, y) => {
+      const left = x - around.x;
+      const right = around.x + around.w - x;
+      const top = y - around.y;
+      const bottom = around.y + around.h - y;
+      const depth = Math.min(left, right, top, bottom); // > 0 inside the frame, < 0 outside it
+      return depth >= -2 && depth <= inner;
     };
+    let counted = 0;
+    let edges = 0;
+    // Ink: pixels that are not the background colour. Told apart from edges because a hairline
+    // rule has two edges but almost no ink, while a small glyph (a tick, a cross) is mostly ink.
+    // The target's face and the page around it are two backgrounds, so each side has its own.
+    const sides = [new Map(), new Map()];
+    const seen = [];
+    for (let y = 0; y < h - 1; y++) {
+      for (let x = 0; x < w - 1; x++) {
+        const px = region.x + x;
+        const py = region.y + y;
+        if (Math.hypot(px - centre[0], py - centre[1]) > radius || onOutline(px, py)) continue;
+        counted++;
+        const i = (y * w + x) * 4;
+        const side = px >= around.x && px <= around.x + around.w && py >= around.y && py <= around.y + around.h ? 0 : 1;
+        const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
+        const entry = sides[side].get(key);
+        if (entry) entry.n++;
+        else sides[side].set(key, { n: 1, i });
+        seen.push(side, i);
+        const right = i + 4;
+        const down = i + w * 4;
+        const step = Math.max(
+          Math.abs(data[i] - data[right]), Math.abs(data[i + 1] - data[right + 1]), Math.abs(data[i + 2] - data[right + 2]),
+          Math.abs(data[i] - data[down]), Math.abs(data[i + 1] - data[down + 1]), Math.abs(data[i + 2] - data[down + 2]),
+        );
+        if (step > 28) edges++;
+      }
+    }
+    if (!counted) return { edges: 0, ink: 0 };
+    // A badge may straddle two plain areas (a toolbar under a title bar): any colour that fills
+    // a good part of its side is ground. Letters never do - they are thin.
+    const ground = sides.map((colours) => {
+      let total = 0;
+      for (const entry of colours.values()) total += entry.n;
+      const ranked = [...colours.values()].sort((a, b) => b.n - a.n);
+      return ranked.filter((entry, n) => n === 0 || entry.n >= total * 0.25).map((entry) => entry.i);
+    });
+    let ink = 0;
+    for (let k = 0; k < seen.length; k += 2) {
+      const i = seen[k + 1];
+      const plain = ground[seen[k]].some(
+        (g) => Math.max(Math.abs(data[i] - data[g]), Math.abs(data[i + 1] - data[g + 1]), Math.abs(data[i + 2] - data[g + 2])) <= 40,
+      );
+      if (!plain) ink++;
+    }
+    return { edges: edges / counted, ink: ink / counted };
+  }
+
+  /**
+   * Where a step badge goes when no "anchor" is given: the top-left corner if that
+   * hides nothing, otherwise the nearest spot around the target that does not sit on
+   * text, an icon or another mark.
+   */
+  badgeSpot(box, diameter, ownIndex, round = false) {
+    const r = diameter / 2;
+    const gap = Math.max(2, diameter * 0.12);
+    const right = box.x + box.w;
+    const bottom = box.y + box.h;
+    const [cx, cy] = boxCenter(box);
+    // On an ellipse the "corners" are the points of its outline on the diagonals.
+    const ex = round ? (box.w / 2) * (1 - Math.SQRT1_2) : 0;
+    const ey = round ? (box.h / 2) * (1 - Math.SQRT1_2) : 0;
+    // A badge on a corner of the frame plainly belongs to it; one beside it can drift towards a neighbour.
+    const spots = [
+      { kind: 'top-left', corner: true, at: [box.x + ex, box.y + ey] },
+      { kind: 'top-right', corner: true, at: [right - ex, box.y + ey] },
+      { kind: 'left', at: [box.x - r - gap, cy] },
+      { kind: 'bottom-left', corner: true, at: [box.x + ex, bottom - ey] },
+      { kind: 'above', at: [box.x + r, box.y - r - gap] },
+      { kind: 'right', at: [right + r + gap, cy] },
+      { kind: 'bottom-right', corner: true, at: [right - ex, bottom - ey] },
+      { kind: 'below', at: [box.x + r, bottom + r + gap] },
+      { kind: 'above', at: [cx, box.y - r - gap] },
+      { kind: 'below', at: [cx, bottom + r + gap] },
+      // Last resorts: a little way off, past whatever sits right beside the target.
+      { kind: 'left', at: [box.x - r - gap - diameter * 0.55, cy] },
+      { kind: 'right', at: [right + r + gap + diameter * 0.55, cy] },
+    ];
+    const marks = this.items
+      .filter((item, index) => item.resolved && index !== ownIndex && item.resolved.type !== 'spotlight')
+      .map((item) => expandBox(item.resolved.refBox, item.resolved.outset ?? 0));
+    const others = this.wordBoxes.filter((word) => intersectionArea(word, box) < word.w * word.h * 0.5);
+    let best = null;
+    spots.forEach(({ kind, corner, at: wanted }, rank) => {
+      // A target at the edge of the picture: a badge on its corner slides along until all of it is
+      // on the picture. A badge beside the target would slide onto the target, so that spot is out.
+      const spot = [clamp(wanted[0], r + 2, this.W - r - 2), clamp(wanted[1], r + 2, this.H - r - 2)];
+      const moved = Math.hypot(spot[0] - wanted[0], spot[1] - wanted[1]);
+      if (moved > (corner ? r : 0)) return;
+      const disc = { x: spot[0] - r, y: spot[1] - r, w: diameter, h: diameter };
+      // Covering another badge or the inside of another frame is as bad as covering text.
+      const clash = marks.reduce((sum, mark) => {
+        const same = Math.abs(mark.x - box.x) < 1 && Math.abs(mark.y - box.y) < 1 && Math.abs(mark.w - box.w) < 1 && Math.abs(mark.h - box.h) < 1;
+        return same ? sum : sum + intersectionArea(disc, mark) / (diameter * diameter);
+      }, 0);
+      // Words matter most; a rule or a border under the badge matters much less than a letter.
+      const inset = diameter * 0.1;
+      const text = this.textUnder(expandBox(disc, -inset));
+      const detail = this.detailUnder(spot, diameter * 1.14, box);
+      // Numbered steps read as a set when their badges sit the same way round their targets.
+      const familiar = this.badgeKinds?.has(kind) ? -0.012 : 0;
+      // A border between a badge and its target (the edge of a card, the next row of a table)
+      // puts the badge in someone else's space, however empty that space is.
+      const nearest = [clamp(spot[0], box.x, right), clamp(spot[1], box.y, bottom)];
+      const apart = corner ? 0 : Math.min(this.crossings(spot, nearest), 2);
+      // Close beside someone else's words, a number reads as theirs.
+      const halo = expandBox(disc, diameter * 0.35);
+      const beside = others.reduce((sum, word) => sum + intersectionArea(halo, word), 0) / (halo.w * halo.h);
+      const score = text * 2 + beside * 2 + detail.ink * 1.5 + detail.edges * 0.2 + clash * 0.5 + apart * 0.1 + rank * 0.002 + familiar;
+      if (!best || score < best.score) {
+        best = { spot, kind, score, covers: text > 0.02 || detail.ink > 0.06 || detail.edges > 0.1 || clash > 0.05 };
+      }
+    });
+    return best ?? { spot: [box.x, box.y], kind: 'top-left', covers: false };
   }
 
   resolve_highlight(a, base, where) {
@@ -837,14 +1294,19 @@ class Scene {
     // Report every unresolved target in one go, so fixing them does not take a run each.
     const unresolved = [];
     this.resolved = [];
-    this.items.forEach((_, index) => {
+    // Step badges go last: one that places itself has to know where every other mark is.
+    const order = this.items.map((_, index) => index);
+    const late = (index) => (this.items[index].annotation.type === 'step' ? 1 : 0);
+    order.sort((a, b) => late(a) - late(b) || a - b);
+    for (const index of order) {
       try {
         this.resolved.push(this.resolveItem(index));
       } catch (error) {
         if (!(error instanceof ShotmarkError) || error.exit !== EXIT.TARGET) throw error;
         if (!unresolved.some((seen) => seen.message === error.message)) unresolved.push(error);
       }
-    });
+    }
+    this.resolved.sort((a, b) => a.index - b.index);
     if (unresolved.length === 1) throw unresolved[0];
     if (unresolved.length > 1) {
       throw targetError(
@@ -852,6 +1314,7 @@ class Scene {
         unresolved.map((error) => `${error.message}${error.hint ? `\n${error.hint.replace(/^/gm, '  ')}` : ''}`).join('\n'),
       );
     }
+    this.evenBadges();
     this.placeCallouts();
     const frame = { x: 0, y: 0, w: this.W, h: this.H };
     for (const item of this.resolved) {
@@ -875,24 +1338,68 @@ class Scene {
     }
   }
 
+  /**
+   * Shapes the label may take to find clear space: as written, re-wrapped onto two or
+   * three lines (a narrow gap may take a short block), and - at a price, so only when
+   * the alternative is covering something - set a fifth smaller.
+   */
+  labelVariants(callout) {
+    const annotation = this.items[callout.index].annotation;
+    const size = (layout, style, penalty) => ({ layout, style, penalty, w: layout.width + style.padX * 2, h: layout.height + style.padY * 2 });
+    const variants = [size(callout.layout, callout.style, 0)];
+    const wrappable = annotation.maxWidth === undefined && callout.layout.lines.length === 1;
+    const words = annotation.text.trim().split(/\s+/).length;
+    const wraps = (style, penalty) => {
+      const single = layoutText(this.measure, annotation.text, style);
+      // Never narrower than the longest word: that would break it in the middle.
+      const longest = Math.max(...annotation.text.trim().split(/\s+/).map((part) => layoutText(this.measure, part, style).width));
+      let narrowest = single.width;
+      for (const lines of [2, 3]) {
+        if (!wrappable || words < lines + 1) break;
+        const layout = layoutText(this.measure, annotation.text, { ...style, maxWidth: Math.ceil(Math.max((single.width / lines) * 1.18, longest + 1)) });
+        if (layout.lines.length === lines && layout.width < narrowest * 0.9) {
+          variants.push(size(layout, style, penalty + (lines - 1) * 0.1));
+          narrowest = layout.width;
+        }
+      }
+    };
+    wraps(callout.style, 0);
+    if (annotation.fontSize === undefined && this.style.fontSizeGiven !== true) {
+      const smaller = { ...callout.style, fontSize: Math.round(callout.style.fontSize * 0.8), haloWidth: callout.style.haloWidth * 0.8 };
+      if (callout.style.maxWidth === undefined) {
+        variants.push(size(layoutText(this.measure, annotation.text, smaller), smaller, 0.2));
+        wraps(smaller, 0.2);
+      }
+    }
+    return variants;
+  }
+
   placeLabel(callout, avoid) {
     const target = expandBox(callout.box, callout.outset);
-    const w = callout.labelW;
-    const h = callout.labelH;
+    let w = callout.labelW;
+    let h = callout.labelH;
     const margin = Math.round(6 * this.k);
     const frame = { x: margin, y: margin, w: this.W - margin * 2, h: this.H - margin * 2 };
     const base = callout.distance ?? Math.round(Math.max(callout.style.fontSize * 2.6, 44 * this.k));
     const [cx, cy] = boxCenter(target);
 
-    const boxAt = (side, distance) => {
+    // Beside a target much longer than the label, the label may also line up with either end of it.
+    const ALIGNS = ['center', 'start', 'end'];
+    // ...and beside any target it may sit off-centre, when the centred spot has something in it.
+    const SHIFTS = ['center', 'after', 'before'];
+    const boxAt = (side, distance, align = 'center') => {
       const diagonal = distance * 0.72;
       const right = target.x + target.w;
       const bottom = target.y + target.h;
+      const along = (from, to, mid, size) =>
+        align === 'start' ? from : align === 'end' ? to - size : align === 'after' ? mid - size * 0.12 : align === 'before' ? mid - size * 0.88 : mid - size / 2;
+      const alongX = along(target.x, right, cx, w);
+      const alongY = along(target.y, bottom, cy, h);
       const spots = {
-        right: [right + distance, cy - h / 2],
-        left: [target.x - distance - w, cy - h / 2],
-        bottom: [cx - w / 2, bottom + distance],
-        top: [cx - w / 2, target.y - distance - h],
+        right: [right + distance, alongY],
+        left: [target.x - distance - w, alongY],
+        bottom: [alongX, bottom + distance],
+        top: [alongX, target.y - distance - h],
         'bottom-right': [right + diagonal, bottom + diagonal],
         'top-right': [right + diagonal, target.y - diagonal - h],
         'bottom-left': [target.x - diagonal - w, bottom + diagonal],
@@ -902,8 +1409,8 @@ class Scene {
     };
     const clampInto = (box) => ({
       ...box,
-      x: clamp(box.x, frame.x, Math.max(frame.x, frame.x + frame.w - w)),
-      y: clamp(box.y, frame.y, Math.max(frame.y, frame.y + frame.h - h)),
+      x: clamp(box.x, frame.x, Math.max(frame.x, frame.x + frame.w - box.w)),
+      y: clamp(box.y, frame.y, Math.max(frame.y, frame.y + frame.h - box.h)),
     });
     // Score the busiest cell as well as the average: a label that clips one word
     // of existing text is a bad spot even if the rest of it sits on blank space.
@@ -922,10 +1429,35 @@ class Scene {
       }
       return 0.4 * (sum / (nx * ny)) + 0.6 * worst;
     };
+    // Where a segment that starts inside a box leaves it.
+    const exit = (rect, inside, outside) => {
+      const dx = outside[0] - inside[0];
+      const dy = outside[1] - inside[1];
+      const tx = dx > 0 ? (rect.x + rect.w - inside[0]) / dx : dx < 0 ? (rect.x - inside[0]) / dx : Infinity;
+      const ty = dy > 0 ? (rect.y + rect.h - inside[1]) / dy : dy < 0 ? (rect.y - inside[1]) / dy : Infinity;
+      const t = Math.min(tx, ty, 1);
+      return [inside[0] + dx * t, inside[1] + dy * t];
+    };
+    // The arrow runs from the label to the part of the target nearest to it (not to its
+    // centre), so a label beside a wide button gets a short straight arrow.
+    const leader = (box, labelPad, targetPad) => {
+      const around = expandBox(target, targetPad);
+      const centre = boxCenter(box);
+      if (callout.shape === 'ellipse') {
+        return { from: edgePoint(expandBox(box, labelPad), [cx, cy]), to: edgePoint(around, centre, 'ellipse') };
+      }
+      const insetX = Math.min(around.w / 2, 16 * this.k);
+      const insetY = Math.min(around.h / 2, 16 * this.k);
+      const aim = [
+        clamp(centre[0], around.x + insetX, around.x + around.w - insetX),
+        clamp(centre[1], around.y + insetY, around.y + around.h - insetY),
+      ];
+      const to = exit(around, aim, centre);
+      return { from: exit(expandBox(box, labelPad), centre, to), to };
+    };
     // The arrow matters too: a leader line drawn across text or controls reads as noise.
     const pathClutter = (box) => {
-      const from = edgePoint(expandBox(box, margin), [cx, cy]);
-      const to = edgePoint(expandBox(target, margin), boxCenter(box), callout.shape);
+      const { from, to } = leader(box, margin, margin);
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
       const probe = Math.max(8, callout.style.fontSize * 0.5);
       const steps = Math.floor(length / probe);
@@ -937,12 +1469,57 @@ class Scene {
       }
       return worst;
     };
+    // Words under the label, and words the arrow would strike through, count on top of general clutter.
+    const words = this.wordBoxes.filter((word) => intersectionArea(word, target) < word.w * word.h * 0.5);
+    const struck = (box) => {
+      const { from, to } = leader(box, 0, margin);
+      let hits = 0;
+      for (const word of words) if (segmentHitsBox(from, to, word)) hits++;
+      return Math.min(hits, 4);
+    };
+    // A label dropped into the gap of a row - a name on its left, a value on its right - splits what belongs together.
+    const wedged = (box) => {
+      const reach = callout.style.fontSize * 7;
+      let left = false;
+      let right = false;
+      for (const word of words) {
+        if (Math.min(box.y + box.h, word.y + word.h) - Math.max(box.y, word.y) < word.h * 0.5) continue;
+        if (word.x + word.w <= box.x && box.x - (word.x + word.w) < reach) left = true;
+        if (word.x >= box.x + box.w && word.x - (box.x + box.w) < reach) right = true;
+      }
+      return left && right ? 1 : 0;
+    };
+    // Pale borders and rules do not register as clutter, but a label lying across one still sits on a control.
+    const bordersUnder = (breathing) => {
+      const right = breathing.x + breathing.w;
+      const bottom = breathing.y + breathing.h;
+      const middle = breathing.x + breathing.w / 2;
+      return Math.min(
+        this.crossings([breathing.x, breathing.y], [right, breathing.y]) +
+          this.crossings([breathing.x, bottom], [right, bottom]) +
+          this.crossings([middle, breathing.y], [middle, bottom]),
+        4,
+      );
+    };
+    // A caption has no arrow to say whose it is, so nothing may come between it and its frame:
+    // not a border (it would be inside the neighbour), not a rule.
+    const captionFits = (box) => {
+      const line = leader(box, 0, 0);
+      return this.crossings(line.from, line.to) === 0 && bordersUnder(expandBox(box, margin)) === 0;
+    };
     const cost = (box) => {
       const breathing = expandBox(box, margin);
-      let total = clutter(breathing) + pathClutter(box) * 0.6;
+      const line = leader(box, margin, margin);
+      const crossed = Math.min(this.crossings(line.from, line.to), 4);
+      const under = bordersUnder(breathing);
+      let total =
+        clutter(breathing) + pathClutter(box) * 0.6 + this.textUnder(breathing) * 3 + struck(box) * 0.3 + crossed * 0.15 + under * 0.08 + wedged(box) * 0.3;
       for (const other of avoid) {
-        total += (intersectionArea(breathing, other.box) / (w * h)) * 4;
-        if (other.owner !== callout.index && segmentHitsBox(boxCenter(box), [cx, cy], other.box)) total += 0.5;
+        total += (intersectionArea(breathing, other.box) / (box.w * box.h)) * 4;
+        if (other.owner !== callout.index) {
+          const { from, to } = leader(box, 0, 0);
+          if (segmentHitsBox(from, to, other.box)) total += 0.5;
+        }
       }
       return total;
     };
@@ -953,21 +1530,59 @@ class Scene {
       box = { x: callout.labelAt[0], y: callout.labelAt[1], w, h };
       side = 'manual';
     } else if (side !== 'auto') {
-      const wanted = boxAt(side, base);
-      box = clampInto(wanted);
-      if (box.x !== wanted.x || box.y !== wanted.y) {
-        this.warn(`${callout.where}: the label does not fit on side "${side}" at this distance; it was pushed back inside the image`);
+      // The side is fixed; how far out (and where along a long target) is still chosen for clear space.
+      let best = null;
+      if (callout.distance === null) {
+        const straight = !side.includes('-');
+        const room = side === 'top' || side === 'bottom' ? target.w > w * 1.3 : target.h > h * 1.3;
+        [1, 0.65, 1.5, 2.2, 3.2].forEach((reach, reachRank) => {
+          (straight && room ? ALIGNS : ['center']).forEach((align, alignRank) => {
+            const spot = boxAt(side, base * reach, align);
+            if (!boxInside(spot, frame)) return;
+            const score = cost(spot) + reachRank * 0.05 + alignRank * 0.02;
+            if (!best || score < best.score) best = { box: spot, score };
+          });
+        });
+      }
+      if (best) box = best.box;
+      else {
+        const wanted = boxAt(side, base);
+        box = clampInto(wanted);
+        if (box.x !== wanted.x || box.y !== wanted.y) {
+          this.warn(`${callout.where}: the label does not fit on side "${side}" at this distance; it was pushed back inside the image`);
+        }
       }
     } else {
       let best = null;
-      SIDES.forEach((candidate, sideRank) => {
-        [1, 0.65, 1.5, 2.2, 3.2].forEach((reach, reachRank) => {
-          const spot = boxAt(candidate, base * reach);
-          if (!boxInside(spot, frame)) return;
-          const score = cost(spot) + sideRank * 0.03 + reachRank * 0.05;
-          if (!best || score < best.score) best = { box: spot, side: candidate, score };
+      this.labelVariants(callout).forEach((variant) => {
+        w = variant.w;
+        h = variant.h;
+        SIDES.forEach((candidate, sideRank) => {
+          const straight = !candidate.includes('-');
+          const room = candidate === 'top' || candidate === 'bottom' ? target.w > w * 1.3 : target.h > h * 1.3;
+          const aligns = !straight ? ['center'] : room ? ALIGNS : SHIFTS;
+          // The last reach is a caption: the label sits right against the frame, with no room (or need) for an arrow.
+          const caption = callout.shape === 'none' ? [] : [(margin * 2.2) / base];
+          [1, 0.65, 1.5, 2.2, 3.2, 0.4, ...caption].forEach((reach, reachRank) => {
+            aligns.forEach((align, alignRank) => {
+              if (reachRank === 6 && !straight) return;
+              const spot = boxAt(candidate, base * reach, align);
+              if (!boxInside(spot, frame)) return;
+              if (reachRank === 6 && !captionFits(spot)) return;
+              const score = cost(spot) + sideRank * 0.03 + (reachRank === 6 ? 0.15 : reachRank * 0.05) + variant.penalty + alignRank * 0.02;
+              if (!best || score < best.score) best = { box: spot, side: candidate, score, variant };
+            });
+          });
         });
       });
+      w = (best?.variant ?? callout).w ?? callout.labelW;
+      h = (best?.variant ?? callout).h ?? callout.labelH;
+      if (best?.variant) {
+        callout.layout = best.variant.layout;
+        callout.style = best.variant.style;
+        callout.labelW = w;
+        callout.labelH = h;
+      }
       if (!best) {
         // Nothing fits cleanly (target fills the image): take the least bad clamped spot.
         for (const candidate of SIDES) {
@@ -979,18 +1594,34 @@ class Scene {
       }
       box = best.box;
       side = best.side;
-      if (!callout.style.background && clutter(expandBox(box, margin)) > 0.45) {
-        this.warn(
-          `${callout.where}: the label sits on top of existing content - check the output; "background": true, a smaller "fontSize", or "labelAt" can fix it`,
-        );
+      if (!callout.style.background && (clutter(expandBox(box, margin)) > 0.45 || this.textUnder(box) > 0.03)) {
+        const annotation = this.items[callout.index].annotation;
+        if (annotation.background === undefined) {
+          // Text straight on top of other text is unreadable; a solid label at least says what it says.
+          const solid = { ...this.labelStyle({ ...annotation, background: true }, callout.color, callout.where), maxWidth: callout.style.maxWidth };
+          solid.fontSize = callout.style.fontSize;
+          solid.padX = Math.round(solid.fontSize * 0.5);
+          solid.padY = Math.round(solid.fontSize * 0.2);
+          box = clampInto({ x: box.x - solid.padX, y: box.y - solid.padY, w: w + solid.padX * 2, h: h + solid.padY * 2 });
+          callout.style = solid;
+          callout.labelW = box.w;
+          callout.labelH = box.h;
+          this.warn(
+            `${callout.where}: no clear space for the label, so it covers existing content and was given a solid background - check the output; "side", "labelAt" or a smaller "fontSize" can move it`,
+          );
+        } else {
+          this.warn(
+            `${callout.where}: the label sits on top of existing content - check the output; "background": true, a smaller "fontSize", or "labelAt" can fix it`,
+          );
+        }
       }
     }
 
     const labelGap = callout.style.background ? callout.sw + 2 : Math.round(callout.style.fontSize * 0.18);
-    const from = edgePoint(expandBox(box, labelGap), [cx, cy]);
-    const to = edgePoint(expandBox(target, callout.sw * 0.5 + 3), boxCenter(box), callout.shape);
+    const { from, to } = leader(box, labelGap, callout.sw * 0.5 + 3);
     const overlapsTarget = intersectionArea(expandBox(box, labelGap), target) > 0;
-    callout.label = { box, side, from, to, arrow: !overlapsTarget && Math.hypot(to[0] - from[0], to[1] - from[1]) > callout.sw * 4 };
+    // An arrow too short to have a shaft is only a blob; a label that close reads as a caption without one.
+    callout.label = { box, side, from, to, arrow: !overlapsTarget && Math.hypot(to[0] - from[0], to[1] - from[1]) > callout.sw * 5 };
   }
 
   // ---- drawing ---------------------------------------------------------
@@ -1204,9 +1835,61 @@ class Scene {
       const padding = crop.padding === undefined ? (target.kind === 'box' ? 0 : Math.round(32 * this.k)) : this.size(crop.padding, 'spec.crop.padding');
       box = expandBox(target.box, padding + target.outset);
     } else {
-      box = this.resolveTarget(crop, 'spec.crop').box;
+      return this.clipped(this.resolveTarget(crop, 'spec.crop').box);
     }
-    return this.clipped(box);
+    return this.quietCrop(this.clipped(box));
+  }
+
+  /**
+   * A computed crop edge that runs through a line of text looks careless. Nudge each
+   * edge outward (or, failing that, inward) to the nearest row or column that crosses
+   * nothing. A crop given as explicit coordinates is left exactly as asked.
+   */
+  quietCrop(crop) {
+    const reach = Math.round(40 * this.k);
+    const keep = unionBoxes(this.extents());
+    const busy = (x, y, w, h) => {
+      const region = this.pixels({ x, y, w, h });
+      const { data } = region;
+      const n = region.w * region.h;
+      let edges = 0;
+      for (let i = 1; i < n; i++) {
+        const a = i * 4;
+        const b = a - 4;
+        if (Math.max(Math.abs(data[a] - data[b]), Math.abs(data[a + 1] - data[b + 1]), Math.abs(data[a + 2] - data[b + 2])) > 40) edges++;
+      }
+      return edges > 3;
+    };
+    const settle = (at, outward, limit, isBusy, innerLimit) => {
+      if (!isBusy(at)) return at;
+      for (let d = 1; d <= reach; d++) {
+        const out = at + outward * d;
+        if (outward < 0 ? out < limit : out > limit) break;
+        if (!isBusy(out)) return out;
+      }
+      for (let d = 1; d <= reach; d++) {
+        const inn = at - outward * d;
+        if (outward < 0 ? inn > innerLimit : inn < innerLimit) break;
+        if (!isBusy(inn)) return inn;
+      }
+      return at;
+    };
+    const top = settle(crop.y, -1, 0, (y) => busy(crop.x, y, crop.w, 1), keep.y - 2);
+    const bottom = settle(crop.y + crop.h - 1, 1, this.H - 1, (y) => busy(crop.x, y, crop.w, 1), keep.y + keep.h + 2);
+    const column = (x) => {
+      // A column of pixels, read top to bottom.
+      const region = this.pixels({ x, y: top, w: 1, h: bottom - top + 1 });
+      let edges = 0;
+      for (let i = 1; i < region.h; i++) {
+        const a = i * 4;
+        const b = a - 4;
+        if (Math.max(Math.abs(region.data[a] - region.data[b]), Math.abs(region.data[a + 1] - region.data[b + 1]), Math.abs(region.data[a + 2] - region.data[b + 2])) > 40) edges++;
+      }
+      return edges > 3;
+    };
+    const left = settle(crop.x, -1, 0, column, keep.x - 2);
+    const right = settle(crop.x + crop.w - 1, 1, this.W - 1, column, keep.x + keep.w + 2);
+    return this.clipped({ x: left, y: top, w: right - left + 1, h: bottom - top + 1 });
   }
 
   report() {

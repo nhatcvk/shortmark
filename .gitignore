@@ -3,3 +3,9 @@ node_modules/
 *.log
 .DS_Store
 /tmp/
+eval/shots/
+eval/out/
+eval/results.json
+eval/judge-crops/
+eval/verdicts.json
+eval/judge.json

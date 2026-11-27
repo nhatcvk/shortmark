@@ -119,12 +119,13 @@ A target can be given four ways. Prefer the one highest in this list that applie
 
 ```jsonc
 "Save changes"                                  // 1. text on the image
-{ "text": "Save changes", "fit": "control" }    // 2. the control that text sits in
+{ "text": "Save changes", "fit": "control" }    // 2. the button, field or pill that text sits in
+{ "text": "Team plan", "fit": "container" }     //    ...or the card, panel or dialog around it
 [412, 96, 180, 36]                              // 3. a box: x, y, w, h in image pixels
 { "ref": "menu" }                               // 4. another annotation, by its "id"
 ```
 
-**Text** is matched case-insensitively. A whole-line match beats a partial one, so `"All Customers"` does not collide with `"All Customers - Read Only"`. When text repeats, pick with `"nth"`, `"near": [x, y]` or `"within": [x, y, w, h]`; several texts can share one box with `"text": ["First name", "Last name"]`.
+**Text** is matched case-insensitively, across a wrapped line, and tolerantly: a missing accent or an `I` read as `l` still matches, with a warning. A whole-line match beats a partial one, so `"All Customers"` does not collide with `"All Customers - Read Only"`. When text repeats, pick with `"nth"`, `"near": [x, y]` or `"within": [x, y, w, h]`; several texts can share one box with `"text": ["First name", "Last name"]`.
 
 **DOM rectangles** from Playwright or DevTools drop straight in. Set `"scale"` to the device pixel ratio and use `getBoundingClientRect()` values as they are.
 
@@ -188,17 +189,18 @@ shotmark doctor   [--build]
 ## How it works
 
 - **Rendering** uses [`@napi-rs/canvas`](https://github.com/Brooooooklyn/canvas) (Skia): one dependency, a prebuilt binary, no install scripts, and system fonts with fallback.
-- **OCR** is [`native/ocr-vision.swift`](native/ocr-vision.swift), under 200 lines over Apple's Vision framework. It is compiled on first use and its results are cached per image, so repeated runs are instant.
-- **Fitting** reads the pixels. OCR boxes are tightened to the ink so padding is even on every side; `"fit": "control"` flood-fills the flat colour around the text to find the control's bounds.
-- **Label placement** scores candidate spots on the edge density of the pixels underneath (so labels avoid text and detail), on whether the arrow would cross something, on overlap with other marks, and on distance.
+- **OCR** is [`native/ocr-vision.swift`](native/ocr-vision.swift), a small program over Apple's Vision framework. It reads the whole image, then re-reads it in overlapping tiles sized to the text, because Vision skips small text on a large screenshot. It is compiled on first use; a new image takes about a second and its results are cached, so repeated runs are instant.
+- **Fitting** reads the pixels. OCR boxes are tightened to the ink so padding is even on every side; `"fit": "control"` and `"fit": "container"` grow outwards from the text across the face it sits on (flat or gradient) until they reach a real edge.
+- **Sizing** follows the screenshot: stroke, type and badges scale with the image width and with the height of the text OCR found, so a 3x phone capture is not marked up in hairlines.
+- **Placement** scores candidate spots for every label and step badge: what is underneath (text found by OCR, edge density, pale borders), whether the arrow would cross text or a control, overlap with other marks, and distance. A label may wrap, shrink slightly, or sit against its frame as a caption to stay off the content.
 - **Layering** is fixed: pixel edits, then highlights, spotlight, shapes, and labels on top. The order of the spec cannot smear a stroke or bury a label.
 
 ## Limitations
 
 - **Text targets are macOS-only.** Elsewhere use coordinates; the rest does not depend on the platform, though it has only been run on macOS so far.
 - **OCR reads text, not icons.** It can also confuse look-alike glyphs (`I` and `l`); those still match, with a warning.
-- **`"fit": "control"` needs a flat-coloured control.** Gradients, photos and icon-only buttons need coordinates. On plain page text there is nothing to fit, and you get a warning plus the text box.
-- **A dense screen may have no free spot for a callout label.** You get a warning; set `"background": true`, a smaller `fontSize`, or `labelAt`.
+- **`"fit"` needs a face to follow.** Photos and icon-only buttons need coordinates. On plain page text there is nothing to fit, and you get a warning plus the text box.
+- **A dense screen may have no free spot for a label or badge.** It is drawn anyway (a label gets a solid background) and you get a warning; move it with `side`, `labelAt` or `anchor`, or split the image in two.
 - **`blur` and `pixelate` are cosmetic.** Use `redact` for anything that must not be recoverable.
 - **It does not take screenshots.** Use Playwright, a browser tool or `screencapture`; shotmark starts from the image.
 
@@ -210,6 +212,7 @@ cd shortmark
 scripts/install.sh     # links the command and the skill to this checkout
 npm test               # runs with a fake OCR result, so it does not need macOS
 npm run demo           # regenerates the images in examples/
+npm run eval           # 45 annotation requests on 11 rendered pages, checked against where the elements really are
 ```
 
 `scripts/install.sh` installs the dependency with lifecycle scripts off, then symlinks instead of copying, so edits take effect immediately; `scripts/install.sh --uninstall` undoes it.
@@ -221,6 +224,7 @@ npm run demo           # regenerates the images in examples/
 | `src/grid.mjs` | The ruler overlay |
 | `src/setup.mjs` | Skill installation |
 | `skill/SKILL.md` | The spec reference, shipped as the agent skill |
+| `eval/` | Test pages, cases with ground truth, and the brief for a reviewing agent ([how it works](eval/README.md)) |
 
 Issues and pull requests are welcome. A failing spec plus the image it ran on is the most useful bug report.
 

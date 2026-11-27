@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>ja</title><script src="rects.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;color:#222;background:#f2f4f7}
+.top{height:54px;background:#1c7ed6;color:#fff;display:flex;align-items:center;padding:0 26px;gap:26px}.top b{font-size:17px}
+.w{max-width:820px;margin:26px auto;background:#fff;border-radius:10px;padding:26px 30px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+h1{font-size:20px;margin:0 0 20px}.f{display:grid;grid-template-columns:170px 1fr;align-items:center;margin-bottom:16px}label{font-weight:600;color:#444}
+input,select{height:40px;border:1px solid #ccd3db;border-radius:6px;padding:0 12px;font:inherit;width:100%}
+.n{grid-column:2;font-size:12px;color:#888;margin-top:4px}.a{display:flex;gap:12px;justify-content:flex-end;margin-top:24px;border-top:1px solid #eee;padding-top:18px}
+.btn{display:inline-flex;align-items:center;height:40px;padding:0 22px;border-radius:6px;font-weight:600}.p{background:#1c7ed6;color:#fff}.s{border:1px solid #ccd3db;background:#fff}
+.warn{background:#fff5f5;border:1px solid #ffc9c9;border-radius:8px;padding:12px 16px;color:#c92a2a;margin-top:20px;display:flex;justify-content:space-between;align-items:center}
+.out{border:1px solid #e03131;color:#e03131;border-radius:6px;padding:5px 14px;font-weight:600;background:#fff}
+</style>
+<div class="top"><b>クラウドノート</b><span>ホーム</span><span>ノート</span><span data-t="nav-settings">設定</span></div>
+<div class="w"><h1>アカウント設定</h1>
+<div class="f"><label>表示名</label><input data-t="in-name" value="山田 太郎"></div>
+<div class="f"><label>メールアドレス</label><input data-t="in-email" value="taro.yamada@note.example"><div class="n">変更すると確認メールが送信されます。</div></div>
+<div class="f"><label>言語</label><select data-t="in-lang"><option>日本語</option></select></div>
+<div class="f"><label>タイムゾーン</label><select data-t="in-tz"><option>(GMT+09:00) 東京</option></select></div>
+<div class="warn"><span>アカウントを削除すると、すべてのノートが失われます。</span><span class="out" data-t="btn-delete">アカウントを削除</span></div>
+<div class="a"><span class="btn s" data-t="btn-cancel">キャンセル</span><span class="btn p" data-t="btn-save">保存する</span></div></div>

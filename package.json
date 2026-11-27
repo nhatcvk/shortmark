@@ -42,7 +42,8 @@
   "scripts": {
     "test": "node --test",
     "build:ocr": "node bin/shotmark.mjs doctor --build",
-    "demo": "node examples/make-demo.mjs && node examples/make-gallery.mjs"
+    "demo": "node examples/make-demo.mjs && node examples/make-gallery.mjs && node examples/make-social.mjs",
+    "eval": "node eval/capture.mjs && node eval/run.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1"

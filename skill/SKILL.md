@@ -55,17 +55,22 @@ Used by `target` on every shape, and by arrow ends.
 {"text": "Customers", "match": "exact"}    // whole line must equal it (default: "contains")
 {"text": ["First name", "Last name"]}      // one box around several texts
 {"text": "Add user", "fit": "control"}     // the whole button / field / pill the text sits in
+{"text": "Team plan", "fit": "container"}  // the whole card / panel / dialog the text sits in
 {"ref": "menu"}                            // the box of the annotation with "id": "menu"
 {"union": [[10, 10, 50, 20], "Total"]}     // one box around any mix of the above
 ```
 
 Text that appears more than once is an **error (exit 3)**, never a guess - the message lists every match with its `nth`. A whole-line match beats a partial one, so `"All Customers"` does not collide with `"All Customers - Read Only"`. All unresolved targets in a spec are reported together.
 
+Write the text the way it reads on screen. A phrase may run over a line break (a wrapped button label, a sentence in a paragraph) and still be one target. Missing accents (`"Thanh toan"` for `Thanh toán`), full-width characters and `I`/`l`, `O`/`0` mix-ups still match, with a "matched loosely" warning.
+
 **A text target is the box of the glyphs, not of the control.** `"target": "Add user"` frames the words (tightened to the actual ink, so the gap is the same on all four sides), not the whole button.
 
-**To frame the control, add `"fit": "control"`**: `{"text": "Add user", "fit": "control"}` grows the box to the flat-coloured shape around the text - a button, a selected menu pill, the inside of an input (name the value shown in it), a badge - and frames it with a thin even gap. It also works on a rough literal box: `{"box": [x, y, w, h], "fit": "control"}` snaps a box drawn around the label to the control. If the text sits directly on the page background there is nothing to fit: you get a warning and the plain text box. Controls with a gradient, a photo or an icon-only face need bounds from `shotmark grid` or a DOM rect. A button label that wraps onto two lines is two OCR lines: target one of them (`{"text": "Save", "match": "exact", "fit": "control"}`).
+**To frame the control, add `"fit": "control"`**: `{"text": "Add user", "fit": "control"}` grows the box to the flat-coloured shape around the text - a button, a selected menu pill, the inside of an input (name the value shown in it), a badge - and frames it with a thin even gap. Flat and gradient faces both work. It also works on a rough literal box: `{"box": [x, y, w, h], "fit": "control"}` snaps a box drawn around the label to the control. If the text sits directly on the page background there is nothing to fit: you get a warning and the plain text box. Controls with a photo or an icon-only face need bounds from `shotmark grid` or a DOM rect.
 
-Padding: a text target gets room by default (about 0.45x the text height on every side; less for highlight/redact/blur); a fitted control gets a 3 px gap; a literal box is used exactly. Override with `"padding": 8` or `"padding": [12, 6]` (x, y). A shape's stroke is drawn **outside** its box, so a box on an element's exact bounds frames it without covering its edge; add `"padding": 3` for a visible gap.
+**To frame the card, panel or dialog around some text, use `"fit": "container"`**: name any text inside it (its title is the usual choice) - `{"text": "Delete project?", "fit": "container"}` for a dialog, `{"text": "Revenue", "fit": "container"}` for a dashboard card. Use it whenever the request says "the whole card / section / dialog"; `spotlight` on a container target dims everything around that card.
+
+Padding: a text target gets room by default (about 0.45x the text height on every side, less where the next word on the row is closer than that; less for highlight/redact/blur); a fitted control gets a 3 px gap; a literal box is used exactly. Override with `"padding": 8` or `"padding": [12, 6]` (x, y). A shape's stroke is drawn **outside** its box, so a box on an element's exact bounds frames it without covering its edge; add `"padding": 3` for a visible gap.
 
 `"box": [x, y, w, h]` and loose `"x" "y" "w" "h"` keys are accepted as synonyms for a literal `target`.
 
@@ -94,7 +99,7 @@ An arrow end given a target **without** an anchor stops at the edge of that box,
 
 A bare array is accepted as shorthand for `{"annotations": [...]}`. Unknown keys are rejected with a suggestion.
 
-Defaults scale with image width (figures are for images up to 1400 px wide; a 2800 px retina capture gets double): stroke 3, font 24, rect corner radius about 4 (`"radius": 0` for square), step badge 36. Leave sizes out unless asked. `style.color` (default red) sets the colour of every mark **except** `highlight` (yellow) and `redact` (black), which keep their own defaults unless given a `color`.
+Defaults scale with the image **and with the size of the text in it** (figures are for a 1x desktop screenshot up to 1400 px wide; a retina capture gets double, a phone screenshot about triple): stroke 3, font 20, rect corner radius about 4 (`"radius": 0` for square), step badge 30. Leave sizes out unless asked. `style.color` (default red) sets the colour of every mark **except** `highlight` (yellow) and `redact` (black), which keep their own defaults unless given a `color`.
 
 Common keys on every annotation: `type`, `id` (so others can `ref` it), `color`, `opacity` (0-1), `note` (ignored, for your own comments).
 
@@ -102,11 +107,11 @@ Common keys on every annotation: `type`, `id` (so others can `ref` it), `color`,
 | --- | --- | --- |
 | `rect` | `target` | `padding` `strokeWidth` `radius` `fill` (`true` = tinted) `dash` |
 | `ellipse` | `target` | `padding` `strokeWidth` `fill` `dash` - wraps a text/ref target; a literal box is the ellipse's bounding box |
-| `arrow` | `from` `to` | `strokeWidth` `head` (`end` `start` `both` `none`) `curve` (-1..1) `dash` `gap` |
+| `arrow` | `from` `to` | `strokeWidth` `head` (`end` `start` `both` `none`) `curve` (-1..1; left out, the arrow is straight unless that strikes through words, then it bends gently round them; `0` forces straight) `dash` `gap` |
 | `line` | `from` `to` | `strokeWidth` `dash` `gap` |
 | `text` | `text` `at` | `anchor` (which corner of the text sits at `at`; default `top-left`) `fontSize` `bold` (default true) `italic` `font` `align` `maxWidth` (wraps) `background` (`true` or a colour) `textColor` `halo` |
 | `callout` | `target` `text` | box + arrow + label in one. `side` (`auto`, or `right` `left` `top` `bottom` `top-right` ...) `distance` (target to label, default about 2.6x font size) `labelAt` ([x, y] of the label's top-left) `shape` (`rect` `ellipse` `none`) plus every `rect`, `arrow` and `text` styling key |
-| `step` | `n` and (`at` or `target`) | numbered badge. `at` is the badge **centre**. On a `target` the badge is centred on the `anchor` corner (default `top-left`), so a quarter of it overlaps the target - on a small target pick a corner that hides nothing, or use `at`. `size` is the diameter. Badges are nudged to stay fully inside the image. `textColor` |
+| `step` | `n` and (`at` or `target`) | numbered badge. `at` is the badge **centre**. On a `target` the badge finds its own place: a corner of the frame when nothing is under it (top-left first), otherwise beside, above or below the target - wherever it hides no text, no other mark and none of the target's own content, and is not nearer to a neighbour's words than to its own target. Leave it to that; `anchor` (a corner or edge name) pins it. `size` is the diameter. Badges are nudged to stay fully inside the image. `textColor` |
 | `highlight` | `target` | marker-pen tint, default yellow. `padding` `radius` |
 | `spotlight` | `target` | dims everything except the target(s). `opacity` `padding` `radius` |
 | `redact` | `target` | solid block, default black. **Use this for secrets.** |
@@ -116,11 +121,11 @@ Colours: `red orange yellow green teal blue purple pink black white gray`, or an
 
 `\n` in `text` starts a new line. Text is bold with a thin contrasting outline (`halo`) so it stays readable on any background; `"background": true` puts it on a filled pill instead.
 
-**Callout `side: "auto"`** tries eight directions at several distances and takes the spot that stays inside the image, sits on the flattest pixels (so not over text or detail), keeps its arrow off text and controls, avoids other marks and earlier labels, and is closest - preferring right, then below. If every spot covers something you get a warning; then set `side`, `labelAt`, `"background": true` or a smaller `fontSize`.
+**Callout `side: "auto"`** tries eight directions at several distances and takes the spot that stays inside the image, sits on blank pixels (not over text, detail or a pale control), keeps its arrow from crossing text and borders, avoids other marks and earlier labels, and is closest - preferring right, then below. To find room it may wrap the label onto two or three lines, set it a little smaller, or - when the only clear space is right against the frame - place it there as a caption with no arrow. A fixed `side` still chooses its own distance. If every spot covers something the label gets a solid background and you get a warning; then set `side`, `labelAt` or a smaller `fontSize`, or mark less on one image.
 
 **Layering** is fixed, not spec order: redact/blur/pixelate, then highlight, spotlight, shapes and arrows, then text and step badges on top.
 
-**Crop**: `"crop": {"around": "annotations", "padding": 60}` keeps just the marked area; `"crop": {"target": "Billing", "padding": 40}` or `"crop": [x, y, w, h]` picks a region. Annotation coordinates stay in original-image pixels either way.
+**Crop**: `"crop": {"around": "annotations", "padding": 60}` keeps just the marked area; `"crop": {"target": "Billing", "padding": 40}` or `"crop": [x, y, w, h]` picks a region. Annotation coordinates stay in original-image pixels either way. The edges of an `around` / `target` crop shift a few pixels so they do not cut through a line of text; a literal `[x, y, w, h]` is used exactly.
 
 ## Recipes
 
@@ -142,7 +147,7 @@ Numbered steps in one colour (set it once in `style`). The first frames a whole 
   {"type": "rect", "id": "a", "target": {"text": "Add user", "fit": "control"}},
   {"type": "step", "n": 1, "target": {"ref": "a"}},
   {"type": "rect", "id": "b", "target": {"text": "Customers", "nth": 2}},
-  {"type": "step", "n": 2, "target": {"ref": "b"}, "anchor": "top-right"},
+  {"type": "step", "n": 2, "target": {"ref": "b"}},
   {"type": "rect", "id": "c", "target": [946, 24, 36, 34], "padding": 3},
   {"type": "step", "n": 3, "target": {"ref": "c"}}
 ]}
@@ -171,6 +176,9 @@ Hide an email before sharing: `{"type": "redact", "target": "jane@example.com"}`
 - **exit 2** - the spec or arguments are wrong; the message names the key and suggests the fix.
 - **exit 3** - a text target was not found (closest texts are listed) or matched several places (each listed with its `nth`). Pick one, or switch to coordinates. If the closest text is a garbled version of what you wanted (`"ohn_smithy"` for `john_smith`), OCR misread it: use that text's listed box as a literal target, or coordinates from the grid. (`shotmark locate` itself exits 3 only for not-found; several matches are listed with exit 0.)
 - **exit 4** - a file could not be read or written.
-- A `warnings` entry saying a text was "matched loosely" means OCR read it slightly differently (`I`/`l`, `O`/`0`): look at the output.
+- A `warnings` entry saying a text was "matched loosely" means OCR read it slightly differently (`I`/`l`, `O`/`0`, an accent): look at the output.
+- Other warnings name the mark and the fix: a label or badge that had to cover something (too crowded - move it, or split the image in two), an arrow too short to read (move its start further away), `"fit"` that found no control (the plain text box was used).
+- The first text target on a new image takes about a second (OCR); results are cached, so re-runs are instant.
+- "The whole line / row / card" is not the words you name: a text target is exactly those words. Name the full text of the line, give several texts in one `"text": [...]`, or use `"fit"`.
 - OCR sees text only. For an icon, a chart or an empty field, use coordinates from `shotmark grid` or a DOM rect. Outside macOS there is no OCR; coordinates still work everywhere.
 - Keep it readable: at most about five marks per image, one colour unless colours carry meaning. Two screenshots beat one crowded one.
