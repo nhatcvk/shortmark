@@ -1,0 +1,18 @@
+{
+  "note": "Text targets need OCR (macOS). Swap them for [x, y, w, h] boxes to run this anywhere.",
+  "annotations": [
+    { "type": "rect", "id": "nav", "target": { "text": "Settings", "match": "exact" }, "padding": [22, 12] },
+    { "type": "step", "n": 1, "target": { "ref": "nav" } },
+
+    { "type": "rect", "id": "add", "target": "Add holiday", "padding": [38, 12] },
+    { "type": "step", "n": 2, "target": { "ref": "add" } },
+
+    { "type": "callout", "target": "Founders Day", "text": "Drafts are hidden from staff", "color": "orange", "shape": "ellipse", "fontSize": 18 },
+
+    { "type": "highlight", "target": "Set it to Inactive instead." },
+    { "type": "redact", "target": "morgan@northwind.example" },
+
+    { "type": "text", "id": "tip", "text": "Edit one row at a time", "at": [1010, 690], "color": "blue", "fontSize": 20 },
+    { "type": "arrow", "from": { "ref": "tip", "anchor": "top", "offset": [60, -6] }, "to": { "text": "Edit", "nth": 7 }, "color": "blue", "curve": 0.18 }
+  ]
+}

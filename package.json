@@ -1,0 +1,26 @@
+{
+  "name": "shotmark",
+  "version": "0.1.0",
+  "description": "Annotate screenshots from a JSON spec - boxes, arrows, text, callouts, steps, redaction - built for AI coding agents.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nhatcvk/shortmark.git"
+  },
+  "type": "module",
+  "private": true,
+  "bin": {
+    "shotmark": "bin/shotmark.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build:ocr": "node bin/shotmark.mjs doctor --build",
+    "demo": "node examples/make-demo.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  }
+}
