@@ -14,7 +14,7 @@ shotmark grid     <image> [-o <out>] [--region x,y,w,h]   # same image with pixe
 shotmark info     <image>                   # width / height
 ```
 
-If `shotmark` is not on PATH, ask the user to run `scripts/install.sh` from the shotmark repository.
+If `shotmark` is not on PATH, ask the user to install it: `npm install -g github:nhatcvk/shortmark && shotmark setup`.
 
 ## The loop
 
@@ -54,15 +54,18 @@ Used by `target` on every shape, and by arrow ends.
 {"text": "Edit", "within": [900, 400, 400, 300]}   // only matches inside a region
 {"text": "Customers", "match": "exact"}    // whole line must equal it (default: "contains")
 {"text": ["First name", "Last name"]}      // one box around several texts
+{"text": "Add user", "fit": "control"}     // the whole button / field / pill the text sits in
 {"ref": "menu"}                            // the box of the annotation with "id": "menu"
 {"union": [[10, 10, 50, 20], "Total"]}     // one box around any mix of the above
 ```
 
 Text that appears more than once is an **error (exit 3)**, never a guess - the message lists every match with its `nth`. A whole-line match beats a partial one, so `"All Customers"` does not collide with `"All Customers - Read Only"`. All unresolved targets in a spec are reported together.
 
-**A text target is the box of the glyphs, not of the control.** `"target": "Add user"` frames the words, not the whole button, and never includes a neighbouring icon. To frame a button, a menu row with its icon, or an input, take its bounds from `shotmark grid` (or a DOM rect). OCR boxes can also be a few pixels generous - an icon touching the text may be read as part of it.
+**A text target is the box of the glyphs, not of the control.** `"target": "Add user"` frames the words (tightened to the actual ink, so the gap is the same on all four sides), not the whole button.
 
-Padding: a text target gets room by default (about 0.4x the text height vertically, 1.4x that horizontally; less for highlight/redact/blur); a literal box is used exactly. Override with `"padding": 8` or `"padding": [12, 6]` (x, y). A shape's stroke is drawn **outside** its box, so a box on an element's exact bounds frames it without covering its edge; add `"padding": 3` for a visible gap.
+**To frame the control, add `"fit": "control"`**: `{"text": "Add user", "fit": "control"}` grows the box to the flat-coloured shape around the text - a button, a selected menu pill, the inside of an input (name the value shown in it), a badge - and frames it with a thin even gap. It also works on a rough literal box: `{"box": [x, y, w, h], "fit": "control"}` snaps a box drawn around the label to the control. If the text sits directly on the page background there is nothing to fit: you get a warning and the plain text box. Controls with a gradient, a photo or an icon-only face need bounds from `shotmark grid` or a DOM rect. A button label that wraps onto two lines is two OCR lines: target one of them (`{"text": "Save", "match": "exact", "fit": "control"}`).
+
+Padding: a text target gets room by default (about 0.45x the text height on every side; less for highlight/redact/blur); a fitted control gets a 3 px gap; a literal box is used exactly. Override with `"padding": 8` or `"padding": [12, 6]` (x, y). A shape's stroke is drawn **outside** its box, so a box on an element's exact bounds frames it without covering its edge; add `"padding": 3` for a visible gap.
 
 `"box": [x, y, w, h]` and loose `"x" "y" "w" "h"` keys are accepted as synonyms for a literal `target`.
 
@@ -113,7 +116,7 @@ Colours: `red orange yellow green teal blue purple pink black white gray`, or an
 
 `\n` in `text` starts a new line. Text is bold with a thin contrasting outline (`halo`) so it stays readable on any background; `"background": true` puts it on a filled pill instead.
 
-**Callout `side: "auto"`** tries eight directions at several distances and takes the spot that stays inside the image, sits on the flattest pixels (so not over text or detail), avoids other marks and earlier labels, and is closest - preferring right, then below. If every spot covers something you get a warning; then set `side`, `labelAt`, `"background": true` or a smaller `fontSize`.
+**Callout `side: "auto"`** tries eight directions at several distances and takes the spot that stays inside the image, sits on the flattest pixels (so not over text or detail), keeps its arrow off text and controls, avoids other marks and earlier labels, and is closest - preferring right, then below. If every spot covers something you get a warning; then set `side`, `labelAt`, `"background": true` or a smaller `fontSize`.
 
 **Layering** is fixed, not spec order: redact/blur/pixelate, then highlight, spotlight, shapes and arrows, then text and step badges on top.
 
@@ -131,15 +134,17 @@ Box three menu items, point at them, label it (the classic user-guide shot):
 ]}
 ```
 
-Numbered steps in one colour (set it once in `style`). The first box is a whole control, so its bounds come from `shotmark grid`; the second frames a line of text:
+Numbered steps in one colour (set it once in `style`). The first frames a whole button, the second a line of text, the third a control with no text (bounds from `shotmark grid`):
 
 ```json
 {"style": {"color": "blue"},
  "annotations": [
-  {"type": "rect", "id": "a", "target": [1029, 87, 190, 46], "padding": 3},
+  {"type": "rect", "id": "a", "target": {"text": "Add user", "fit": "control"}},
   {"type": "step", "n": 1, "target": {"ref": "a"}},
   {"type": "rect", "id": "b", "target": {"text": "Customers", "nth": 2}},
-  {"type": "step", "n": 2, "target": {"ref": "b"}, "anchor": "top-right"}
+  {"type": "step", "n": 2, "target": {"ref": "b"}, "anchor": "top-right"},
+  {"type": "rect", "id": "c", "target": [946, 24, 36, 34], "padding": 3},
+  {"type": "step", "n": 3, "target": {"ref": "c"}}
 ]}
 ```
 

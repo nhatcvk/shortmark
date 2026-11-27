@@ -7,18 +7,42 @@
     "type": "git",
     "url": "git+https://github.com/nhatcvk/shortmark.git"
   },
+  "homepage": "https://github.com/nhatcvk/shortmark#readme",
+  "bugs": {
+    "url": "https://github.com/nhatcvk/shortmark/issues"
+  },
+  "keywords": [
+    "screenshot",
+    "annotation",
+    "annotate",
+    "markup",
+    "documentation",
+    "user-guide",
+    "ai-agent",
+    "agent-skill",
+    "claude-code",
+    "codex",
+    "cli",
+    "ocr"
+  ],
   "type": "module",
   "private": true,
   "bin": {
     "shotmark": "bin/shotmark.mjs"
   },
+  "files": [
+    "bin",
+    "src",
+    "native",
+    "skill"
+  ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "test": "node --test",
     "build:ocr": "node bin/shotmark.mjs doctor --build",
-    "demo": "node examples/make-demo.mjs"
+    "demo": "node examples/make-demo.mjs && node examples/make-gallery.mjs"
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1"

@@ -82,3 +82,36 @@ test('info, spec and help work without an image', () => {
   assert.doesNotMatch(spec, /^---/, 'front matter is stripped');
   assert.match(shotmark(['help']).stdout, /shotmark annotate <image>/);
 });
+
+test('setup installs the skill for the agents it finds, updates it, and removes only its own files', () => {
+  const home = fs.mkdtempSync(path.join(path.dirname(makeImage()), 'home-'));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.mkdirSync(path.join(home, '.gemini'));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '' };
+  const run = (...args) => spawnSync(process.execPath, [BIN, 'setup', ...args], { encoding: 'utf8', env });
+  const claude = path.join(home, '.claude', 'skills', 'shotmark');
+  const gemini = path.join(home, '.gemini', 'config', 'skills', 'shotmark');
+  const extra = path.join(home, 'elsewhere', 'skills');
+
+  const first = run('--dir', extra);
+  assert.equal(first.status, 0, first.stderr);
+  for (const dir of [claude, gemini, path.join(extra, 'shotmark')]) {
+    assert.match(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /^---\nname: shotmark\n/);
+  }
+  assert.ok(!fs.existsSync(path.join(home, '.agents')), 'Codex is not installed here, so nothing is created for it');
+  assert.match(run().stdout, /updated/);
+
+  // A link (development checkout) replaces the copy; a foreign folder is left alone.
+  assert.match(run('--link').stdout, /relinked/);
+  assert.ok(fs.lstatSync(claude).isSymbolicLink());
+  fs.rmSync(gemini);
+  fs.mkdirSync(gemini);
+  fs.writeFileSync(path.join(gemini, 'notes.txt'), 'mine');
+  assert.match(run().stdout, /skipped .*did not create/);
+  assert.equal(fs.readFileSync(path.join(gemini, 'notes.txt'), 'utf8'), 'mine');
+
+  const removed = run('--uninstall', '--dir', extra);
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.ok(!fs.existsSync(claude) && !fs.existsSync(path.join(extra, 'shotmark')));
+  assert.ok(fs.existsSync(path.join(gemini, 'notes.txt')), 'uninstall never deletes what it did not install');
+});

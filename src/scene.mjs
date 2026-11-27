@@ -52,7 +52,7 @@ const TYPE_KEYS = {
   redact: [...BOX_KEYS, 'radius'],
   spotlight: [...BOX_KEYS, 'radius'],
 };
-const TARGET_KEYS = ['text', 'ref', 'box', 'union', 'match', 'nth', 'near', 'within', 'caseSensitive'];
+const TARGET_KEYS = ['text', 'ref', 'box', 'union', 'match', 'nth', 'near', 'within', 'caseSensitive', 'fit'];
 const POINT_KEYS = [...TARGET_KEYS, 'anchor', 'offset'];
 
 // Draw order is by layer, then by position in the spec: pixel edits can never
@@ -186,6 +186,8 @@ class Scene {
     this.k = clamp(this.W / 1400, 1, 4);
     this.measure = createCanvas(4, 4).getContext('2d');
     this.stats = buildImageStats(image, this.W, this.H);
+    this.base = createCanvas(this.W, this.H).getContext('2d');
+    this.base.drawImage(image, 0, 0);
 
     const style = spec.style ?? {};
     this.style = {
@@ -265,6 +267,14 @@ class Scene {
    * `outset` is how far a referenced shape's stroke extends past its box.
    */
   resolveTarget(target, where, allowed = TARGET_KEYS) {
+    const found = this.locateTarget(target, where, allowed);
+    if (!isObject(target) || target.fit === undefined) return found;
+    oneOf(target.fit, ['control'], `${where}.fit`);
+    const fitted = this.fitControl(expandBox(found.box, found.outset), where);
+    return fitted ? { box: fitted, kind: 'control', outset: 0 } : found;
+  }
+
+  locateTarget(target, where, allowed) {
     if (Array.isArray(target)) return { box: this.boxFromArray(target, where), kind: 'box', outset: 0 };
     const spec = typeof target === 'string' ? { text: target } : target;
     if (!isObject(spec)) {
@@ -324,12 +334,156 @@ class Scene {
       }
       return match;
     });
+    const boxes = matches.map((match) => this.inkBox(match.box));
     return {
-      box: unionBoxes(matches.map((match) => match.box)),
+      box: unionBoxes(boxes),
       kind: 'text',
       outset: 0,
-      textHeight: Math.min(...matches.map((match) => match.box.h)),
+      textHeight: Math.min(...boxes.map((box) => box.h)),
     };
+  }
+
+  // ---- reading the picture ---------------------------------------------
+
+  /** Pixels of a region of the untouched image. */
+  pixels(box) {
+    const region = this.clipped(box);
+    return { ...region, data: this.base.getImageData(region.x, region.y, region.w, region.h).data };
+  }
+
+  /**
+   * OCR boxes are loose and rarely centred on the glyphs. Pull one in (or let it
+   * out a little) to the ink itself, so padding added around it is even on all sides.
+   */
+  inkBox(box) {
+    const region = this.pixels(expandBox(box, Math.ceil(box.h * 0.25)));
+    const { data, w, h } = region;
+
+    // The background is whatever colour covers most of the region.
+    const counts = new Map();
+    for (let i = 0; i < w * h; i++) {
+      const key = ((data[i * 4] >> 3) << 10) | ((data[i * 4 + 1] >> 3) << 5) | (data[i * 4 + 2] >> 3);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const [key] = [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
+    const bg = [(((key >> 10) & 31) << 3) | 4, (((key >> 5) & 31) << 3) | 4, ((key & 31) << 3) | 4];
+    const ink = (x, y) => {
+      const i = (y * w + x) * 4;
+      return Math.max(Math.abs(data[i] - bg[0]), Math.abs(data[i + 1] - bg[1]), Math.abs(data[i + 2] - bg[2])) > 48;
+    };
+
+    const x0 = clamp(Math.round(box.x - region.x), 0, w - 1);
+    const y0 = clamp(Math.round(box.y - region.y), 0, h - 1);
+    const x1 = clamp(Math.round(box.x + box.w - region.x), x0 + 1, w);
+    const y1 = clamp(Math.round(box.y + box.h - region.y), y0 + 1, h);
+    const rowInk = (y, from, to) => {
+      for (let x = from; x < to; x++) if (ink(x, y)) return true;
+      return false;
+    };
+    const colInk = (x, from, to) => {
+      for (let y = from; y < to; y++) if (ink(x, y)) return true;
+      return false;
+    };
+
+    let top = y0;
+    let bottom = y1 - 1;
+    while (top <= bottom && !rowInk(top, x0, x1)) top++;
+    if (top > bottom) return box;
+    while (bottom > top && !rowInk(bottom, x0, x1)) bottom--;
+    while (top > 0 && rowInk(top - 1, x0, x1)) top--;
+    while (bottom < h - 1 && rowInk(bottom + 1, x0, x1)) bottom++;
+
+    let left = x0;
+    let right = x1 - 1;
+    while (left < right && !colInk(left, top, bottom + 1)) left++;
+    while (right > left && !colInk(right, top, bottom + 1)) right--;
+    while (left > 0 && colInk(left - 1, top, bottom + 1)) left--;
+    while (right < w - 1 && colInk(right + 1, top, bottom + 1)) right++;
+
+    // Ink that runs all the way to the edge of the search area is a rule or a neighbour, not a glyph.
+    if (top === 0) top = y0;
+    if (bottom === h - 1) bottom = y1 - 1;
+    if (left === 0) left = x0;
+    if (right === w - 1) right = x1 - 1;
+
+    const tight = { x: region.x + left, y: region.y + top, w: right - left + 1, h: bottom - top + 1 };
+    return tight.w < box.w * 0.4 || tight.h < box.h * 0.3 ? box : tight;
+  }
+
+  /**
+   * Grow a box to the control it sits in: flood the flat colour that surrounds it
+   * (a button face, a pill, the inside of a field) and take that area's bounds.
+   * Returns null when the surrounding colour is just the page.
+   */
+  fitControl(box, where) {
+    const reach = Math.max(box.h * 5, 60 * this.k);
+    const region = this.pixels({ x: 0, y: box.y - reach, w: this.W, h: box.h + reach * 2 });
+    const { data, w, h } = region;
+    const gap = Math.max(2, Math.round(box.h * 0.2));
+    const rx0 = clamp(Math.round(box.x - gap), 0, w - 1);
+    const rx1 = clamp(Math.round(box.x + box.w + gap), rx0, w - 1);
+    const ry0 = clamp(Math.round(box.y - gap - region.y), 0, h - 1);
+    const ry1 = clamp(Math.round(box.y + box.h + gap - region.y), ry0, h - 1);
+
+    const ring = [];
+    for (let x = rx0; x <= rx1; x++) ring.push(ry0 * w + x, ry1 * w + x);
+    for (let y = ry0; y <= ry1; y++) ring.push(y * w + rx0, y * w + rx1);
+
+    // The control's face is the commonest colour on a ring just outside the target.
+    const buckets = new Map();
+    for (const i of ring) {
+      const key = ((data[i * 4] >> 3) << 10) | ((data[i * 4 + 1] >> 3) << 5) | (data[i * 4 + 2] >> 3);
+      const bucket = buckets.get(key) ?? buckets.set(key, { n: 0, r: 0, g: 0, b: 0 }).get(key);
+      bucket.n++;
+      bucket.r += data[i * 4];
+      bucket.g += data[i * 4 + 1];
+      bucket.b += data[i * 4 + 2];
+    }
+    const top = [...buckets.values()].reduce((best, bucket) => (bucket.n > best.n ? bucket : best));
+    const face = [top.r / top.n, top.g / top.n, top.b / top.n];
+    const onFace = (i) =>
+      Math.max(Math.abs(data[i * 4] - face[0]), Math.abs(data[i * 4 + 1] - face[1]), Math.abs(data[i * 4 + 2] - face[2])) <= 10;
+
+    const seen = new Uint8Array(w * h);
+    const stack = [];
+    for (const i of ring) {
+      if (!seen[i] && onFace(i)) {
+        seen[i] = 1;
+        stack.push(i);
+      }
+    }
+    let minX = w;
+    let maxX = -1;
+    let minY = h;
+    let maxY = -1;
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % w;
+      const y = (i - x) / w;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (const next of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (next >= 0 && !seen[next] && onFace(next)) {
+          seen[next] = 1;
+          stack.push(next);
+        }
+      }
+    }
+
+    // Reaching the limit of the search band means the colour is the page, not a control.
+    const escaped =
+      maxX < 0 ||
+      (minY === 0 && region.y > 0) ||
+      (maxY === h - 1 && region.y + h < this.H) ||
+      (maxX - minX + 1) * (maxY - minY + 1) > this.W * this.H * 0.3;
+    if (escaped) {
+      this.warn(`${where}: "fit": "control" found no button, field or pill around this target (it sits on the page background); the target is used as given`);
+      return null;
+    }
+    // One pixel out, to take in the anti-aliased rim the flood stops short of.
+    return this.clipped(expandBox({ x: minX, y: region.y + minY, w: maxX - minX + 1, h: maxY - minY + 1 }, 1));
   }
 
   /** The box an annotation is about: `target`, `box`, or loose x/y/w/h. */
@@ -368,8 +522,11 @@ class Scene {
         px = py = this.size(padding, `${where}.padding`, {});
       }
     } else if (target.kind === 'text' || (target.kind === 'union' && target.textHeight)) {
-      py = Math.max(3, Math.round(target.textHeight * factor));
-      px = Math.round(py * 1.4);
+      // Text boxes are tight on the ink, so the same room on every side looks even.
+      px = py = Math.max(3, Math.round(target.textHeight * factor * 1.1));
+    } else if (target.kind === 'control' && factor >= 0.4) {
+      // A thin, even gap between a control and the frame drawn around it.
+      px = py = Math.round(3 * this.k);
     }
     return expandBox(target.box, px + target.outset, py + target.outset);
   }
@@ -765,9 +922,24 @@ class Scene {
       }
       return 0.4 * (sum / (nx * ny)) + 0.6 * worst;
     };
+    // The arrow matters too: a leader line drawn across text or controls reads as noise.
+    const pathClutter = (box) => {
+      const from = edgePoint(expandBox(box, margin), [cx, cy]);
+      const to = edgePoint(expandBox(target, margin), boxCenter(box), callout.shape);
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const probe = Math.max(8, callout.style.fontSize * 0.5);
+      const steps = Math.floor(length / probe);
+      let worst = 0;
+      for (let i = 1; i < steps; i++) {
+        const x = from[0] + ((to[0] - from[0]) * i) / steps;
+        const y = from[1] + ((to[1] - from[1]) * i) / steps;
+        worst = Math.max(worst, this.stats.busyness({ x: x - probe / 2, y: y - probe / 2, w: probe, h: probe }));
+      }
+      return worst;
+    };
     const cost = (box) => {
       const breathing = expandBox(box, margin);
-      let total = clutter(breathing);
+      let total = clutter(breathing) + pathClutter(box) * 0.6;
       for (const other of avoid) {
         total += (intersectionArea(breathing, other.box) / (w * h)) * 4;
         if (other.owner !== callout.index && segmentHitsBox(boxCenter(box), [cx, cy], other.box)) total += 0.5;

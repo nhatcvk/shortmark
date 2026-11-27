@@ -7,13 +7,14 @@ export const WIDTH = 800;
 export const HEIGHT = 600;
 
 /** A plain white PNG with one grey block, written to a fresh temp dir. */
-export function makeImage({ width = WIDTH, height = HEIGHT } = {}) {
+export function makeImage({ width = WIDTH, height = HEIGHT, draw } = {}) {
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#d0d0d0';
   ctx.fillRect(40, 40, 120, 30);
+  draw?.(ctx);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shotmark-test-'));
   const file = path.join(dir, 'base.png');
   fs.writeFileSync(file, canvas.toBuffer('image/png'));

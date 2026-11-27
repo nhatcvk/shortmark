@@ -223,3 +223,60 @@ test('target problems use their own exit code', async () => {
   await rejects([{ type: 'rect', target: 'Customers' }], /matches 2 places/, EXIT.TARGET);
   await rejects([{ type: 'rect', target: 'No such label' }], /no text matching/, EXIT.TARGET);
 });
+
+// A blue button with a white "label" (a plain bar stands in for glyphs), a bare label on the
+// page, and OCR boxes that are loose and off-centre the way real ones are.
+const controls = makeImage({
+  draw(ctx) {
+    ctx.fillStyle = '#2563eb';
+    ctx.beginPath();
+    ctx.roundRect(500, 300, 160, 44, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(540, 316, 80, 12);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(300, 452, 100, 10);
+  },
+});
+const controlsOcr = {
+  engine: 'fake',
+  width: WIDTH,
+  height: HEIGHT,
+  lines: [
+    { text: 'Go', conf: 1, box: [537, 310, 88, 22], tokens: [{ t: 'Go', space: false, box: [537, 310, 88, 22] }] },
+    { text: 'Plain', conf: 1, box: [297, 446, 108, 22], tokens: [{ t: 'Plain', space: false, box: [297, 446, 108, 22] }] },
+  ],
+};
+const runControls = (spec) => annotate({ input: controls, spec, ocr: controlsOcr });
+
+test('a text box is tightened to the ink, so padding is even on every side', async () => {
+  const { report } = await runControls([
+    { type: 'rect', target: 'Plain', padding: 0 },
+    { type: 'rect', target: 'Plain' },
+  ]);
+  assert.deepEqual(report.annotations[0].box, [300, 452, 100, 10]);
+  const [x, y, w, h] = report.annotations[1].box;
+  const gaps = [300 - x, 452 - y, x + w - 400, y + h - 462];
+  assert.ok(gaps.every((gap) => gap === gaps[0] && gap >= 3), `uneven gaps ${gaps}`);
+});
+
+test('"fit": "control" frames the whole button with an even gap', async () => {
+  const { report } = await runControls([
+    { type: 'rect', target: { text: 'Go', fit: 'control' }, padding: 0 },
+    { type: 'rect', target: { text: 'Go', fit: 'control' } },
+    { type: 'rect', target: { box: [534, 311, 92, 22], fit: 'control' }, padding: 0 },
+  ]);
+  const [exact, padded, fromBox] = report.annotations.map((entry) => entry.box);
+  const near = (actual, expected, slack = 1) => actual.every((value, i) => Math.abs(value - expected[i]) <= slack);
+  assert.ok(near(exact, [499, 299, 162, 46]), `button bounds, got ${exact}`);
+  assert.ok(near(fromBox, [499, 299, 162, 46]), `a rough box inside the button snaps to it too, got ${fromBox}`);
+  assert.deepEqual(padded, [exact[0] - 3, exact[1] - 3, exact[2] + 6, exact[3] + 6]);
+  assert.equal(report.warnings.length, 0);
+});
+
+test('"fit": "control" on bare page text warns and keeps the text box', async () => {
+  const { report } = await runControls([{ type: 'rect', target: { text: 'Plain', fit: 'control' }, padding: 0 }]);
+  assert.deepEqual(report.annotations[0].box, [300, 452, 100, 10]);
+  assert.match(report.warnings[0], /found no button, field or pill/);
+  await assert.rejects(runControls([{ type: 'rect', target: { text: 'Go', fit: 'button' } }]), /fit: expected one of "control"/);
+});

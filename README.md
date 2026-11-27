@@ -1,80 +1,232 @@
-# shotmark
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="shotmark" width="320">
+  </picture>
+</p>
 
-Mark up screenshots from a JSON spec - boxes, arrows, text, callouts, numbered steps, highlights, redaction, crop - so a coding agent (Claude Code, Codex, Antigravity) can produce the annotated images a user guide needs without a human opening Preview.
+<p align="center">
+  <strong>Screenshot annotation for AI coding agents.</strong><br>
+  Boxes, arrows, labels, numbered steps and redaction, drawn from a JSON spec -<br>
+  so the agent that writes your user guide can also mark up its screenshots.
+</p>
 
-![An admin screen annotated with numbered boxes, a callout, a highlight, a redaction and a curved arrow](examples/demo.annotated.png)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2020-339933.svg" alt="Node 20 or newer">
+  <img src="https://img.shields.io/badge/agents-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Antigravity-f5382c.svg" alt="Works with Claude Code, Codex and Antigravity">
+</p>
 
-Every mark above came from [`examples/demo.spec.json`](examples/demo.spec.json). None of it uses pixel coordinates the agent had to guess: targets are named by their visible text.
+<p align="center">
+  <img src="examples/demo.annotated.png" alt="An admin screen marked up with numbered boxes around a menu item and a button, a callout, a highlight, a redacted email and a curved arrow" width="880">
+</p>
 
-```sh
-shotmark annotate shot.png -o docs/save.png --spec '{"annotations":[
-  {"type": "callout", "target": "Save changes", "text": "Click to save"}
-]}'
+Every mark above was drawn by shotmark from [`examples/demo.spec.json`](examples/demo.spec.json) - a file with **no pixel coordinates in it**. Each target is named by the text visible on screen, and the frames fit themselves to the button and menu item around that text.
+
+```json
+{ "type": "rect", "id": "add", "target": { "text": "Add holiday", "fit": "control" } },
+{ "type": "step", "n": 2, "target": { "ref": "add" } },
+{ "type": "callout", "target": { "text": "Filters", "fit": "control" }, "text": "Filter by region or status", "color": "orange" },
+{ "type": "redact", "target": "morgan@northwind.example" }
 ```
 
-## Why this exists
+<sub>The screen is a mock-up drawn by `examples/make-demo.mjs`, so the picture holds nobody's real data. `npm run demo` regenerates it.</sub>
 
-An agent can take a screenshot, but it is bad at saying *where* on it to draw. Models see a downscaled copy and estimate coordinates; a red box that is 30 px off is worse than none. shotmark is built around that problem:
+## Contents
 
-| Problem | What shotmark does |
+- [Why](#why)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Saying where things are](#saying-where-things-are)
+- [Annotation types](#annotation-types)
+- [Command reference](#command-reference)
+- [How it works](#how-it-works)
+- [Limitations](#limitations)
+- [Development](#development)
+
+## Why
+
+A coding agent can take a screenshot. It cannot reliably say *where* on it to draw: the model sees a downscaled copy and estimates coordinates, and a red box that lands 30 px off is worse than no box. So documentation screenshots still end with a human opening an image editor.
+
+shotmark is built around that one problem.
+
+| The agent's problem | What shotmark does |
 | --- | --- |
-| Guessed coordinates miss | **Text targets**: `"target": "Save changes"` is located with Apple Vision OCR. Ambiguous or missing text is an error that lists the candidates, never a silent guess. |
-| The thing has no text (icon, chart) | `shotmark grid` renders the image with pixel rulers in *original* coordinates, with `--region` to magnify. DOM rects work too: pass `"scale": <devicePixelRatio>`. |
-| "Arrow from here to there" needs four more guessed numbers | Arrows take targets and stop at the edge of the box. A `callout` is box + arrow + label, and places its own label in clear space. |
-| A typo in the spec silently draws nothing | Unknown keys are rejected with a "did you mean". Exit codes separate bad spec (2), unresolved target (3), I/O (4). |
-| The agent cannot tell if it worked | stdout is JSON with every mark's resolved box plus warnings (off-image, loose OCR match, label over content). |
+| Guessed coordinates miss | **Name the text instead.** `"target": "Save changes"` is located by OCR. If the text is missing or appears twice, that is an error listing the candidates - never a silent guess. |
+| The box should frame the button, not just its label | **`"fit": "control"`** grows the box to the button, field or pill around the text and frames it with an even gap. |
+| The thing has no text (icon, chart) | **`shotmark grid`** renders the image with pixel rulers in original coordinates, magnified on request. DOM rects work too, with a `scale` for the device pixel ratio. |
+| "Arrow from here to there" is four more numbers to guess | Arrows take targets and stop at the edge of the box. A **`callout`** is box + arrow + label, and finds clear space for its own label. |
+| A typo silently draws nothing | Unknown keys are rejected with a *did you mean*. Exit codes separate a bad spec, an unresolved target and an I/O failure. |
+| The agent cannot tell whether it worked | stdout is JSON: every mark's resolved box, plus warnings (off-image, loose OCR match, label covering content). |
 
 ## Install
 
 ```sh
-git clone https://github.com/nhatcvk/shortmark.git
-cd shortmark
-scripts/install.sh
+npm install -g github:nhatcvk/shortmark
+shotmark setup
 ```
 
-Needs Node 20+. Text targets additionally need macOS with the Xcode command line tools (for the Vision OCR helper, compiled once).
+The first line installs the `shotmark` command. The second registers the skill with every agent it finds on the machine (Claude Code, Codex, Antigravity) and builds the OCR helper. Restart the agent session and it knows how to annotate images.
 
-`scripts/install.sh` installs the single dependency with lifecycle scripts disabled, builds the OCR helper, links the `shotmark` command into `~/.local/bin`, and links the skill into whichever of `~/.claude/skills`, `~/.claudesw/skills`, `~/.agents/skills` (Codex) and `~/.gemini/config/skills` (Antigravity) exist. Everything is a symlink to this checkout; `scripts/install.sh --uninstall` removes exactly those links.
+- **Requirements**: Node 20 or newer. Text targets also need macOS with the Xcode command line tools (`xcode-select --install`); everything else runs wherever Node and `@napi-rs/canvas` do.
+- **No install scripts**: the package and its single dependency run nothing at install time, so `npm install -g --ignore-scripts github:nhatcvk/shortmark` works identically.
+- **Update**: run the same two commands again.
+- **Uninstall**: `shotmark setup --uninstall && npm uninstall -g shotmark`. `setup` only ever replaces or removes files it created.
+- **Other agents**: `shotmark setup --dir <skills-directory>` installs the skill anywhere. For an agent without skills, add one line to its instructions file (`AGENTS.md`, `GEMINI.md`, ...):
 
-For an agent without skill support, add one line to its instructions file (`AGENTS.md`, `GEMINI.md`, ...):
+  ```
+  To annotate a screenshot (boxes, arrows, labels, redaction) use the `shotmark` CLI; run `shotmark spec` first for the format.
+  ```
 
+## Quick start
+
+Ask your agent for what you want, in words:
+
+> Take a screenshot of the settings page and mark the Save button with a red box and an arrow saying "Click to save".
+
+or run it yourself:
+
+```sh
+# 1. Find the target (optional - annotate does this too)
+shotmark locate shot.png "Save changes"
+# "Save changes": 1 match
+#   nth 1: [600, 500, 120, 20]
+
+# 2. Annotate. The input is never modified.
+shotmark annotate shot.png -o docs/save.png --spec '{"annotations":[
+  {"type": "callout", "target": {"text": "Save changes", "fit": "control"}, "text": "Click to save"}
+]}'
+
+# 3. Look at docs/save.png. Adjust the spec and re-run; it takes well under a second.
 ```
-To annotate a screenshot (boxes, arrows, labels, redaction) use the `shotmark` CLI; run `shotmark spec` first for the format.
+
+A spec is a JSON object, passed as a file, on stdin (`--spec -`) or inline:
+
+```jsonc
+{
+  "scale": 2,                                          // multiply every pixel number (the DPR, for DOM rects)
+  "style": { "color": "red", "strokeWidth": 3, "fontSize": 24 },
+  "crop": { "around": "annotations", "padding": 60 },  // keep only the marked area
+  "annotations": [ /* ... */ ]
+}
 ```
 
-## Use
+The complete reference is [`skill/SKILL.md`](skill/SKILL.md) - the same text agents load as their skill and that `shotmark spec` prints.
+
+## Saying where things are
+
+A target can be given four ways. Prefer the one highest in this list that applies.
+
+```jsonc
+"Save changes"                                  // 1. text on the image
+{ "text": "Save changes", "fit": "control" }    // 2. the control that text sits in
+[412, 96, 180, 36]                              // 3. a box: x, y, w, h in image pixels
+{ "ref": "menu" }                               // 4. another annotation, by its "id"
+```
+
+**Text** is matched case-insensitively. A whole-line match beats a partial one, so `"All Customers"` does not collide with `"All Customers - Read Only"`. When text repeats, pick with `"nth"`, `"near": [x, y]` or `"within": [x, y, w, h]`; several texts can share one box with `"text": ["First name", "Last name"]`.
+
+**DOM rectangles** from Playwright or DevTools drop straight in. Set `"scale"` to the device pixel ratio and use `getBoundingClientRect()` values as they are.
+
+**No text and no DOM?** `shotmark grid` draws rulers in original image pixels, so coordinates are read rather than estimated:
+
+<p align="center">
+  <img src="examples/demo.grid.png" alt="A button magnified six times with labelled pixel rulers on all four sides" width="640">
+</p>
+
+Arrow ends and text positions take the same targets, optionally with an anchor: `{"text": "Total", "anchor": "right", "offset": [12, 0]}`. An arrow aimed at a target without an anchor stops at the edge of its box.
+
+## Annotation types
+
+<p align="center">
+  <img src="examples/gallery.png" alt="Twelve small cards, one per annotation type: rect, ellipse, arrow, line, text, callout, step, highlight, spotlight, redact, blur and pixelate" width="880">
+</p>
+
+| Type | Draws | Useful options |
+| --- | --- | --- |
+| `rect`, `ellipse` | A frame around a target | `padding` `strokeWidth` `radius` `fill` `dash` |
+| `arrow`, `line` | From one point or target to another | `head` `curve` `dash` `gap` |
+| `text` | A label at a point | `anchor` `fontSize` `maxWidth` `background` `align` |
+| `callout` | Frame + arrow + label, auto-placed | `side` `distance` `labelAt` `shape` |
+| `step` | A numbered badge | `n` `anchor` `size` |
+| `highlight` | Marker-pen tint | `color` `opacity` |
+| `spotlight` | Dims everything except the target | `opacity` `padding` |
+| `redact` | A solid block, for anything sensitive | `color` |
+| `blur`, `pixelate` | Cosmetic obscuring | `strength`, `size` |
+
+Colours are named (`red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `black` `white` `gray`) or any CSS colour. Stroke width and type size scale with the image by default, so a retina capture is not annotated in hairlines. Labels render in any script the system has fonts for.
+
+## Command reference
 
 ```
 shotmark annotate <image> --spec <file | - | '{json}'> [-o <out>] [--overwrite]
-shotmark locate   <image> [text ...] [--lang vi-VN,en-US] [--json] [--exact]
+shotmark locate   <image> [text ...] [--lang vi-VN,en-US] [--exact] [--json]
 shotmark grid     <image> [-o <out>] [--step <px>] [--region x,y,w,h]
 shotmark info     <image>
-shotmark spec          # the full spec reference (same text as the skill)
-shotmark doctor        # is rendering / OCR working?
+shotmark spec
+shotmark setup    [--link] [--dir <skills-dir>] [--uninstall]
+shotmark doctor   [--build]
 ```
 
-The spec reference lives in one place, [`skill/SKILL.md`](skill/SKILL.md) - it is what agents load as a skill and what `shotmark spec` prints.
+| Command | Purpose |
+| --- | --- |
+| `annotate` | Draw a spec onto an image. Writes `<name>.annotated.png` beside the input unless `-o` is given; `.png`, `.jpg` and `.webp` are supported. |
+| `locate` | Show where text is on the image. With no text, list everything OCR can read. |
+| `grid` | The image with pixel rulers; `--region` magnifies an area. |
+| `info` | Width and height. |
+| `spec` | Print the full spec reference. |
+| `setup` | Install or remove the agent skill; build the OCR helper. |
+| `doctor` | Report whether rendering and OCR are working. |
 
-Annotation types: `rect`, `ellipse`, `arrow`, `line`, `text`, `callout`, `step`, `highlight`, `spotlight`, `redact`, `blur`, `pixelate`. Colours are named (`red`, `blue`, ...) or any CSS colour. Stroke width and font size scale with the image by default, so retina captures are not annotated in hairlines.
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Done. Read `warnings` in the output all the same. |
+| `2` | The spec or the arguments are wrong. The message names the key and suggests a fix. |
+| `3` | A text target was not found, or matched several places. Every candidate is listed. |
+| `4` | A file could not be read or written. |
 
-## How it is built
+## How it works
 
-- **Rendering**: [`@napi-rs/canvas`](https://github.com/Brooooooklyn/canvas) (Skia). One dependency, prebuilt binary, no install scripts; system fonts with fallback, so Vietnamese and CJK labels work.
-- **OCR**: [`native/ocr-vision.swift`](native/ocr-vision.swift), ~150 lines over Apple's Vision framework, compiled on first use into `.cache/`. Results are cached per image.
-- **Layout**: `src/scene.mjs` resolves targets to boxes, places callout labels (scored on edge density of the underlying pixels, overlap with other marks, and distance), then draws in fixed layers: pixel edits, highlights, spotlight, shapes, labels.
-- `npm test` runs the test suite with a fake OCR result, so they pass on any platform.
+- **Rendering** uses [`@napi-rs/canvas`](https://github.com/Brooooooklyn/canvas) (Skia): one dependency, a prebuilt binary, no install scripts, and system fonts with fallback.
+- **OCR** is [`native/ocr-vision.swift`](native/ocr-vision.swift), under 200 lines over Apple's Vision framework. It is compiled on first use and its results are cached per image, so repeated runs are instant.
+- **Fitting** reads the pixels. OCR boxes are tightened to the ink so padding is even on every side; `"fit": "control"` flood-fills the flat colour around the text to find the control's bounds.
+- **Label placement** scores candidate spots on the edge density of the pixels underneath (so labels avoid text and detail), on whether the arrow would cross something, on overlap with other marks, and on distance.
+- **Layering** is fixed: pixel edits, then highlights, spotlight, shapes, and labels on top. The order of the spec cannot smear a stroke or bury a label.
 
-## Limits
+## Limitations
 
-- Text targets are macOS-only. On Linux/Windows everything else works; use coordinates.
-- OCR finds text, not icons or controls. It can misread look-alike glyphs (`I`/`l`); those still match, with a warning.
-- A callout label in a very dense screen may have no free spot. You get a warning; set `"background": true`, a smaller `fontSize`, or `labelAt`.
-- `blur` and `pixelate` are cosmetic. Use `redact` for anything that must not be recoverable.
-- No MCP server: a CLI plus a skill reaches every agent that has a shell, without spending context on tool schemas.
+- **Text targets are macOS-only.** Elsewhere use coordinates; the rest does not depend on the platform, though it has only been run on macOS so far.
+- **OCR reads text, not icons.** It can also confuse look-alike glyphs (`I` and `l`); those still match, with a warning.
+- **`"fit": "control"` needs a flat-coloured control.** Gradients, photos and icon-only buttons need coordinates. On plain page text there is nothing to fit, and you get a warning plus the text box.
+- **A dense screen may have no free spot for a callout label.** You get a warning; set `"background": true`, a smaller `fontSize`, or `labelAt`.
+- **`blur` and `pixelate` are cosmetic.** Use `redact` for anything that must not be recoverable.
+- **It does not take screenshots.** Use Playwright, a browser tool or `screencapture`; shotmark starts from the image.
 
-## Related tools
+## Development
 
-Looked at before building this: [ainotate](https://pypi.org/project/ainotate/) (Python, AGPL; also captures and builds whole guides - heavier, broader), [image-annotator-mcp](https://github.com/vapvarun/image-annotator-mcp) (Node MCP server, pixel coordinates only). shotmark is deliberately smaller: annotate an existing image, well.
+```sh
+git clone https://github.com/nhatcvk/shortmark.git
+cd shortmark
+scripts/install.sh     # links the command and the skill to this checkout
+npm test               # runs with a fake OCR result, so it does not need macOS
+npm run demo           # regenerates the images in examples/
+```
+
+`scripts/install.sh` installs the dependency with lifecycle scripts off, then symlinks instead of copying, so edits take effect immediately; `scripts/install.sh --uninstall` undoes it.
+
+| Path | Contents |
+| --- | --- |
+| `src/scene.mjs` | Spec validation, target resolution, layout and drawing |
+| `src/ocr.mjs` | The Vision helper, its cache, and text matching |
+| `src/grid.mjs` | The ruler overlay |
+| `src/setup.mjs` | Skill installation |
+| `skill/SKILL.md` | The spec reference, shipped as the agent skill |
+
+Issues and pull requests are welcome. A failing spec plus the image it ran on is the most useful bug report.
+
+## Related work
+
+[ainotate](https://pypi.org/project/ainotate/) (Python, AGPL) also captures pages and assembles whole guides; [image-annotator-mcp](https://github.com/vapvarun/image-annotator-mcp) is an MCP server that draws from pixel coordinates. shotmark is deliberately narrower: annotate an existing image, accurately, from any agent that has a shell.
 
 ## License
 

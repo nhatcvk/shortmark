@@ -8,6 +8,7 @@ import { EXIT, ShotmarkError, ioError, usageError } from './errors.mjs';
 import { renderGrid } from './grid.mjs';
 import { ensureOcrHelper, matchText, ocrStatus, runOcr, similarLines } from './ocr.mjs';
 import { annotate } from './scene.mjs';
+import { setup } from './setup.mjs';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -19,6 +20,8 @@ usage:
   shotmark grid     <image> [-o <out>] [--step <px>] [--region x,y,w,h]
   shotmark info     <image>
   shotmark spec                 print the full spec reference
+  shotmark setup [--link] [--dir <skills-dir>] [--uninstall]
+                                register the skill with Claude Code / Codex / Antigravity, build the OCR helper
   shotmark doctor [--build]     check the setup; --build compiles the OCR helper
 
 typical loop:
@@ -223,6 +226,39 @@ function commandSpec() {
   print(skill.replace(/^---\n[\s\S]*?\n---\n+/, '').trimEnd());
 }
 
+function commandSetup(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      link: { type: 'boolean' },
+      uninstall: { type: 'boolean' },
+      dir: { type: 'string', multiple: true },
+    },
+  });
+  const { results, ocr, agentsFound } = setup({ link: values.link, uninstall: values.uninstall, dirs: values.dir ?? [] });
+
+  print(values.uninstall ? 'Removing the shotmark skill' : 'Skill');
+  for (const result of results) {
+    print(`  ${result.status.padEnd(9)} ${result.dest}${result.detail ? `  (${result.detail})` : ''}  [${result.agent}]`);
+  }
+  if (!results.length) {
+    print(
+      values.uninstall
+        ? '  nothing to remove'
+        : agentsFound
+          ? '  nothing to do'
+          : '  no agent found (looked for ~/.claude, ~/.codex, ~/.gemini). Pass --dir <skills-dir>, or point your agent at `shotmark spec`.',
+    );
+  }
+  if (ocr) {
+    print('Text targets (OCR)');
+    print(`  ${ocr.ok ? 'ok       ' : 'unavailable'} ${ocr.detail}`);
+  }
+  if (!values.uninstall && results.some((result) => ['installed', 'updated', 'linked', 'relinked'].includes(result.status))) {
+    print('Restart any running agent session so it picks up the skill.');
+  }
+}
+
 function commandDoctor(argv) {
   const { values } = parseArgs({ args: argv, options: { build: { type: 'boolean' } } });
   const version = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
@@ -264,6 +300,9 @@ export async function main(argv) {
       case 'spec':
         commandSpec();
         break;
+      case 'setup':
+        commandSetup(rest);
+        break;
       case 'doctor':
         commandDoctor(rest);
         break;
@@ -278,7 +317,7 @@ export async function main(argv) {
         print(JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')).version);
         break;
       default:
-        throw usageError(`unknown command "${command}"`, 'commands: annotate, locate, grid, info, spec, doctor');
+        throw usageError(`unknown command "${command}"`, 'commands: annotate, locate, grid, info, spec, setup, doctor');
     }
   } catch (error) {
     if (error instanceof ShotmarkError) {

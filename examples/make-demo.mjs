@@ -106,3 +106,11 @@ const out = execFileSync(
 const report = JSON.parse(out);
 console.log(`wrote ${report.output}`);
 for (const warning of report.warnings) console.log(`warning: ${warning}`);
+
+// The same screen with pixel rulers, magnified around one control: what `shotmark grid` gives an agent.
+const grid = JSON.parse(
+  execFileSync(process.execPath, [here('../bin/shotmark.mjs'), 'grid', here('demo.png'), '--region', '1040,70,230,84', '-o', here('demo.grid.png')], {
+    encoding: 'utf8',
+  }),
+);
+console.log(`wrote ${grid.output}`);
