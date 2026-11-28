@@ -139,21 +139,20 @@ Arrow ends and text positions take the same targets, optionally with an anchor: 
 
 ## Annotation types
 
-<p align="center">
-  <img src="examples/gallery.png" alt="Twelve small cards, one per annotation type: rect, ellipse, arrow, line, text, callout, step, highlight, spotlight, redact, blur and pixelate" width="880">
-</p>
-
-| Type | Draws | Useful options |
-| --- | --- | --- |
-| `rect`, `ellipse` | A frame around a target | `padding` `strokeWidth` `radius` `fill` `dash` |
-| `arrow`, `line` | From one point or target to another | `head` `curve` `dash` `gap` |
-| `text` | A label at a point | `anchor` `fontSize` `maxWidth` `background` `align` |
-| `callout` | Frame + arrow + label, auto-placed | `side` `distance` `labelAt` `shape` |
-| `step` | A numbered badge | `n` `anchor` `size` |
-| `highlight` | Marker-pen tint | `color` `opacity` |
-| `spotlight` | Dims everything except the target | `opacity` `padding` |
-| `redact` | A solid block, for anything sensitive | `color` |
-| `blur`, `pixelate` | Cosmetic obscuring | `strength`, `size` |
+| Type | Example | Draws | Useful options |
+| --- | --- | --- | --- |
+| `rect` | <img src="examples/types/rect.png" alt="A box around the Pay now button" width="220"> | A rectangular frame around a target | `padding` `strokeWidth` `radius` `fill` `dash` |
+| `ellipse` | <img src="examples/types/ellipse.png" alt="An ellipse around the total due line" width="220"> | An oval frame around a target | `padding` `strokeWidth` `fill` `dash` |
+| `arrow` | <img src="examples/types/arrow.png" alt="An arrow pointing at the Pay now button" width="220"> | An arrow from one point or target to another | `head` `curve` `dash` `gap` |
+| `line` | <img src="examples/types/line.png" alt="A line under the invoice number" width="220"> | A plain line between two points or targets | `strokeWidth` `dash` `gap` |
+| `text` | <img src="examples/types/text.png" alt="The words Due Friday written on the card" width="220"> | A label at a point | `anchor` `fontSize` `maxWidth` `background` `align` |
+| `callout` | <img src="examples/types/callout.png" alt="A boxed Pay now button with an arrow from the label Click here" width="220"> | Frame + arrow + label, auto-placed | `side` `distance` `labelAt` `shape` |
+| `step` | <img src="examples/types/step.png" alt="Numbered badges 1 and 2 beside the total and the button" width="220"> | A numbered badge | `n` `anchor` `size` |
+| `highlight` | <img src="examples/types/highlight.png" alt="The total due line tinted yellow" width="220"> | Marker-pen tint | `color` `opacity` |
+| `spotlight` | <img src="examples/types/spotlight.png" alt="The card dimmed except for the Pay now button" width="220"> | Dims everything except the target | `opacity` `padding` |
+| `redact` | <img src="examples/types/redact.png" alt="The email covered by a solid black block" width="220"> | A solid block, for anything sensitive | `color` |
+| `blur` | <img src="examples/types/blur.png" alt="The email blurred" width="220"> | Cosmetic obscuring, soft | `strength` |
+| `pixelate` | <img src="examples/types/pixelate.png" alt="The email turned into coarse blocks" width="220"> | Cosmetic obscuring, blocky | `size` |
 
 Colours are named (`red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `black` `white` `gray`) or any CSS colour. Stroke width and type size scale with the image by default, so a retina capture is not annotated in hairlines. Labels render in any script the system has fonts for.
 
