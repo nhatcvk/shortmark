@@ -139,20 +139,21 @@ Arrow ends and text positions take the same targets, optionally with an anchor: 
 
 ## Annotation types
 
-| Type | Example | Draws | Useful options |
-| --- | --- | --- | --- |
-| `rect` | <img src="examples/types/rect.png" alt="A box around the Pay now button" width="220"> | A rectangular frame around a target | `padding` `strokeWidth` `radius` `fill` `dash` |
-| `ellipse` | <img src="examples/types/ellipse.png" alt="An ellipse around the total due line" width="220"> | An oval frame around a target | `padding` `strokeWidth` `fill` `dash` |
-| `arrow` | <img src="examples/types/arrow.png" alt="An arrow pointing at the Pay now button" width="220"> | An arrow from one point or target to another | `head` `curve` `dash` `gap` |
-| `line` | <img src="examples/types/line.png" alt="A line under the invoice number" width="220"> | A plain line between two points or targets | `strokeWidth` `dash` `gap` |
-| `text` | <img src="examples/types/text.png" alt="The words Due Friday written on the card" width="220"> | A label at a point | `anchor` `fontSize` `maxWidth` `background` `align` |
-| `callout` | <img src="examples/types/callout.png" alt="A boxed Pay now button with an arrow from the label Click here" width="220"> | Frame + arrow + label, auto-placed | `side` `distance` `labelAt` `shape` |
-| `step` | <img src="examples/types/step.png" alt="Numbered badges 1 and 2 beside the total and the button" width="220"> | A numbered badge | `n` `anchor` `size` |
-| `highlight` | <img src="examples/types/highlight.png" alt="The total due line tinted yellow" width="220"> | Marker-pen tint | `color` `opacity` |
-| `spotlight` | <img src="examples/types/spotlight.png" alt="The card dimmed except for the Pay now button" width="220"> | Dims everything except the target | `opacity` `padding` |
-| `redact` | <img src="examples/types/redact.png" alt="The email covered by a solid black block" width="220"> | A solid block, for anything sensitive | `color` |
-| `blur` | <img src="examples/types/blur.png" alt="The email blurred" width="220"> | Cosmetic obscuring, soft | `strength` |
-| `pixelate` | <img src="examples/types/pixelate.png" alt="The email turned into coarse blocks" width="220"> | Cosmetic obscuring, blocky | `size` |
+<table>
+  <tr><th>Type</th><th width="288">Example</th><th>Draws</th><th>Useful options</th></tr>
+  <tr><td><code>rect</code></td><td align="center"><img src="examples/types/rect.png" alt="A box around the Pay now button" width="260"></td><td>A rectangular frame around a target</td><td><code>padding</code> <code>strokeWidth</code> <code>radius</code> <code>fill</code> <code>dash</code></td></tr>
+  <tr><td><code>ellipse</code></td><td align="center"><img src="examples/types/ellipse.png" alt="An ellipse around the total due line" width="260"></td><td>An oval frame around a target</td><td><code>padding</code> <code>strokeWidth</code> <code>fill</code> <code>dash</code></td></tr>
+  <tr><td><code>arrow</code></td><td align="center"><img src="examples/types/arrow.png" alt="An arrow pointing at the Pay now button" width="260"></td><td>An arrow from one point or target to another</td><td><code>head</code> <code>curve</code> <code>dash</code> <code>gap</code></td></tr>
+  <tr><td><code>line</code></td><td align="center"><img src="examples/types/line.png" alt="A line under the invoice number" width="260"></td><td>A plain line between two points or targets</td><td><code>strokeWidth</code> <code>dash</code> <code>gap</code></td></tr>
+  <tr><td><code>text</code></td><td align="center"><img src="examples/types/text.png" alt="The words Due Friday written on the card" width="260"></td><td>A label at a point</td><td><code>anchor</code> <code>fontSize</code> <code>maxWidth</code> <code>background</code> <code>align</code></td></tr>
+  <tr><td><code>callout</code></td><td align="center"><img src="examples/types/callout.png" alt="A boxed Pay now button with an arrow from the label Click here" width="260"></td><td>Frame + arrow + label, auto-placed</td><td><code>side</code> <code>distance</code> <code>labelAt</code> <code>shape</code></td></tr>
+  <tr><td><code>step</code></td><td align="center"><img src="examples/types/step.png" alt="Numbered badges 1 and 2 beside the total and the button" width="260"></td><td>A numbered badge</td><td><code>n</code> <code>anchor</code> <code>size</code></td></tr>
+  <tr><td><code>highlight</code></td><td align="center"><img src="examples/types/highlight.png" alt="The total due line tinted yellow" width="260"></td><td>Marker-pen tint</td><td><code>color</code> <code>opacity</code></td></tr>
+  <tr><td><code>spotlight</code></td><td align="center"><img src="examples/types/spotlight.png" alt="The card dimmed except for the Pay now button" width="260"></td><td>Dims everything except the target</td><td><code>opacity</code> <code>padding</code></td></tr>
+  <tr><td><code>redact</code></td><td align="center"><img src="examples/types/redact.png" alt="The email covered by a solid black block" width="260"></td><td>A solid block, for anything sensitive</td><td><code>color</code></td></tr>
+  <tr><td><code>blur</code></td><td align="center"><img src="examples/types/blur.png" alt="The email blurred" width="260"></td><td>Cosmetic obscuring, soft</td><td><code>strength</code></td></tr>
+  <tr><td><code>pixelate</code></td><td align="center"><img src="examples/types/pixelate.png" alt="The email turned into coarse blocks" width="260"></td><td>Cosmetic obscuring, blocky</td><td><code>size</code></td></tr>
+</table>
 
 Colours are named (`red` `orange` `yellow` `green` `teal` `blue` `purple` `pink` `black` `white` `gray`) or any CSS colour. Stroke width and type size scale with the image by default, so a retina capture is not annotated in hairlines. Labels render in any script the system has fonts for.
 
